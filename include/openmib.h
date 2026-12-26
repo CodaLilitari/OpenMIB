@@ -53,6 +53,18 @@ const char *om_read_shot(const uint8_t *data, size_t length, size_t id_offset,
                          size_t limit, om_shot_detail *out);
 
 typedef struct {
+    om_shot_detail fields;
+    size_t exit_start, trigger_start, object_starts[2], end;
+} om_shot_layout;
+
+/* Visit complete nested records in reader return order, offsets [start,end).
+   No string contents or code are evaluated. A visitor is optional. Discard
+   its observations if the walk fails. Output is assigned only on success. */
+typedef void (*om_visit_range)(void *context, const char *kind, size_t start, size_t end);
+const char *om_walk_shot(const uint8_t *data, size_t length, size_t id_offset,
+                         size_t limit, om_shot_layout *out, om_visit_range visit, void *context);
+
+typedef struct {
     size_t width, height, palette_differences;
     size_t counts[2][2]; /* [RGB differs][index differs], excluding padding */
 } om_bitmap_result;

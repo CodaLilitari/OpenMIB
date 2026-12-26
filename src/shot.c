@@ -1,4 +1,4 @@
-#include "openmib.h"
+#include "shot_internal.h"
 #include "le.h"
 
 /* Match only the two forms measured on the pinned PC data. Keep float
@@ -24,8 +24,8 @@ static int next_word(om_stream *s, uint32_t *value) {
     return 1;
 }
 
-const char *om_read_shot(const uint8_t *data, size_t length, size_t id_offset,
-                         size_t limit, om_shot_detail *out) {
+const char *om_shot_prefix(const uint8_t *data, size_t length, size_t id_offset,
+                           size_t limit, om_shot_detail *out) {
     if (!out || !data || length > OM_MAX_FILE || id_offset > limit || limit > length)
         return "invalid shot window";
     om_stream s = {data, limit, id_offset};
@@ -36,17 +36,37 @@ const char *om_read_shot(const uint8_t *data, size_t length, size_t id_offset,
         return "unexpected shot parent";
     if (r.flags != 1 && r.flags != 5 && r.flags != 7) return "unknown shot field";
     r.prefix_end = s.position;
-    for (size_t k = s.position; k + 41 <= limit; ++k) {
+    *out = r;
+    return NULL;
+}
+
+const char *om_shot_camera(om_stream *s, om_shot_detail *r) {
+    if (s->position > s->length || s->length - s->position < 41 ||
+        !camera_shape(s->data + s->position))
+        return "unsupported camera at computed position";
+    r->camera_offset = s->position;
+    for (size_t i = 0; i < OM_CAMERA_WORDS; ++i)
+        if (!next_word(s, &r->words[i])) return "short camera";
+    if (!om_read_bytes(s, &r->tail, 1)) return "missing camera marker";
+    r->after = s->position;
+    return NULL;
+}
+
+const char *om_read_shot(const uint8_t *data, size_t length, size_t id_offset,
+                         size_t limit, om_shot_detail *out) {
+    om_shot_detail r;
+    if (!out) return "invalid shot window";
+    const char *err = om_shot_prefix(data, length, id_offset, limit, &r);
+    if (err) return err;
+    for (size_t k = r.prefix_end; k + 41 <= limit; ++k) {
         if (!camera_shape(data + k)) continue;
         if (r.camera_offset) return "ambiguous camera";
         r.camera_offset = k;
     }
     if (!r.camera_offset) return "no supported camera";
-    s.position = r.camera_offset;
-    for (size_t i = 0; i < OM_CAMERA_WORDS; ++i)
-        if (!next_word(&s, &r.words[i])) return "short camera";
-    if (!om_read_bytes(&s, &r.tail, 1)) return "missing camera marker";
-    r.after = s.position;
+    om_stream s = {data, limit, r.camera_offset};
+    err = om_shot_camera(&s, &r);
+    if (err) return err;
     *out = r;
     return NULL;
 }

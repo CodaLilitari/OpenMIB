@@ -34,8 +34,14 @@ static void print_index(const om_index *idx) {
     puts("}");
 }
 
-static const char *details(const uint8_t *p, size_t n, const om_index *idx) {
-    om_shot_detail records[OM_MAX_SHOTS];
+static void print_range(void *ctx, const char *name, size_t start, size_t end) {
+    int *comma = ctx;
+    printf("%s[\"%s\",%zu,%zu]", *comma ? "," : "", name, start, end);
+    *comma = 1;
+}
+
+static const char *details(const uint8_t *p, size_t n, const om_index *idx, int layout) {
+    om_shot_layout records[OM_MAX_SHOTS];
     size_t count = idx->standalone.offset ? 1 : idx->shot_count;
     if (!count) return "no shot data";
     size_t scene = 0;
@@ -47,7 +53,8 @@ static const char *details(const uint8_t *p, size_t n, const om_index *idx) {
             if (scene + 1 < idx->scene_count && idx->scenes[scene + 1].first_shot == k + 1)
                 stop = idx->scenes[++scene].offset;
         }
-        const char *err = om_read_shot(p, n, start, stop, &records[k]);
+        const char *err = layout ? om_walk_shot(p, n, start, stop, &records[k], NULL, NULL) :
+                                   om_read_shot(p, n, start, stop, &records[k].fields);
         if (err) {
             fprintf(stderr, "ID at byte %zu: ", start);
             return err;
@@ -56,13 +63,27 @@ static const char *details(const uint8_t *p, size_t n, const om_index *idx) {
     /* Do not emit a partial JSON document if a later shot is unsupported. */
     printf("[");
     for (size_t k = 0; k < count; ++k) {
-        const om_shot_detail *r = &records[k];
+        const om_shot_layout *row = &records[k];
+        const om_shot_detail *r = &row->fields;
         printf("%s{\"id\":%" PRIu32 ",\"parent\":%" PRIu32 ",\"flags\":%" PRIu32
                ",\"prefix_end\":%zu,\"camera\":%zu,\"words\":[",
                k ? "," : "", r->id, r->parent, r->flags, r->prefix_end, r->camera_offset);
         for (size_t j = 0; j < OM_CAMERA_WORDS; ++j)
             printf("%s%" PRIu32, j ? "," : "", r->words[j]);
-        printf("],\"tail\":%u,\"after\":%zu}", (unsigned)r->tail, r->after);
+        printf("],\"tail\":%u,\"after\":%zu", (unsigned)r->tail, r->after);
+        if (layout) {
+            printf(",\"exit_start\":%zu,\"trigger_start\":%zu,\"object_starts\":[%zu,%zu],"
+                   "\"end\":%zu,\"ranges\":[", row->exit_start, row->trigger_start,
+                   row->object_starts[0], row->object_starts[1], row->end);
+            /* Stream the nested offsets after validating every window. */
+            int comma = 0;
+            om_shot_layout again;
+            const char *err = om_walk_shot(p, n, r->prefix_end - 12, row->end,
+                                            &again, print_range, &comma);
+            if (err) return err;
+            printf("]");
+        }
+        printf("}");
     }
     puts("]");
     return NULL;
@@ -86,9 +107,10 @@ static const char *bitmaps(const uint8_t *p, size_t n) {
 }
 
 int main(int argc, char **argv) {
-    int detail = argc >= 2 && !strcmp(argv[1], "--details");
+    int layout = argc >= 2 && !strcmp(argv[1], "--layout");
+    int detail = layout || (argc >= 2 && !strcmp(argv[1], "--details"));
     if (argc > 2 + detail) {
-        fprintf(stderr, "Usage: openmib-probe [--details] [path] or --bitmaps (binary stdin)\n");
+        fprintf(stderr, "Usage: openmib-probe [--details|--layout] [path] or --bitmaps (binary stdin)\n");
         return 2;
     }
     int compare = argc == 2 && !strcmp(argv[1], "--bitmaps");
@@ -106,7 +128,7 @@ int main(int argc, char **argv) {
     om_index idx;
     const char *error = failed ? "read failed" :
         compare ? bitmaps(buffer, n) : om_read_index(buffer, n, &idx);
-    if (!error && detail) error = details(buffer, n, &idx);
+    if (!error && detail) error = details(buffer, n, &idx, layout);
     free(buffer);
     if (error) { fprintf(stderr, "%s\n", error); return 1; }
     if (!compare && !detail) print_index(&idx);

@@ -75,6 +75,40 @@ static void check(int ok, const char *message) {
     if (!ok) fprintf(stderr, "[openmib] invalid %s\n", message);
 }
 
+#ifdef OM_RANGES
+/* Observe the cursor on both sides of each reader, including those nested
+   inside a brain after the marker. Emit children before their containers. */
+static void range(const char *name, void (*read_part)(void)) {
+    const observation *r = active;
+    if (!r || !r->shot || r->stage < 3 || r->stage > 14) {
+        read_part();
+        return;
+    }
+    int64_t start = id_offset(r->stream);
+    read_part();
+    int saved = errno;
+    int64_t end = id_offset(r->stream);
+    fprintf(stderr, "[openmib] range id=%" PRIu32 " kind=%s start=%" PRId64 " end=%" PRId64 "\n",
+            r->id, name, start, end);
+    errno = saved;
+}
+
+#define WRAP_PART(function, name)                                        \
+    extern void __real_##function(void);                                 \
+    void __wrap_##function(void) { range(name, __real_##function); }
+#define EXPAND_PART(function, name) WRAP_PART(function, name)
+#define PART(name) EXPAND_PART(OM_##name, #name)
+PART(Script)
+PART(Trigger)
+PART(Object2D)
+PART(Cel2D)
+PART(Anim2D)
+PART(Brain)
+PART(Control)
+PART(TextBox)
+PART(SoundStatic)
+#endif
+
 /* Report the assigned value before any nested shot enters. */
 extern void __real_sub_004114E0(void);
 void __wrap_sub_004114E0(void) {

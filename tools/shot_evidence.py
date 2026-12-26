@@ -66,7 +66,9 @@ def validate(payload, index, records, scripts=None):
 
 
 def summarize(rows):
-    items = list(rows.values())
+    # Keep the original field digest independent of later structural observations.
+    keys = ("id", "parent", "flags", "prefix_end", "camera", "words", "tail", "after", "limit")
+    items = [{k: r[k] for k in keys if k in r} for r in rows.values()]
     flagged = Counter(r["flags"] for r in items)
     return {"count": len(items), "flags": {str(k): v for k, v in sorted(flagged.items())},
             "explicit_cameras": sum(r["words"][-1] != 0xbf800000 for r in items),
@@ -86,6 +88,8 @@ def check_body(line, row):
         actual = [int(v[i:i + 8], 16) for i in range(0, 80, 8)] if k == "words" else int(v)
         expect(actual == row[k], f"shot {row['id']} {k} differs from trace")
     end = int(values[-1])
+    if "end" in row:
+        expect(end == row["end"], f"shot {row['id']} return position differs from walk")
     expect(row["after"] <= end <= row["limit"] and (end > row["after"]) == bool(row["tail"]),
            f"shot {row['id']} end inconsistent with marker")
 

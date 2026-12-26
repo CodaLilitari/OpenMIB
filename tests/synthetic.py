@@ -11,6 +11,7 @@ import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import verify
 import shot_evidence
+import layout_evidence
 import cross_load
 import compare_replay
 import demo_setup
@@ -177,6 +178,152 @@ class Details(unittest.TestCase):
                      line.replace("copied=7", "copied=6"), line.replace("mismatches=0", "mismatches=1")):
             with self.assertRaises(ValueError):
                 shot_evidence.copy_report(text, "shadow")
+
+
+def words(*values):
+    return struct.pack(f"<{len(values)}I", *values)
+
+
+def code(*commands):
+    return bytes(32) + words(1, len(commands)) + b"".join(commands)
+
+
+class Layout(unittest.TestCase):
+    pre = header("Shot") + Details.prefix
+    empty = code() * 2 + words(0, 0, 0)
+    msg = words(12) + bytes(81)
+    cel = b"\x27" + bytes(29)
+    frame = b"\x28" + bytes(37) + b"\1" + code(msg) + bytes(2)
+    anim = b"\x26" + bytes(16) + words(1) + frame + bytes(5)
+    obj = words(7, 1) + cel + words(1) + anim + bytes(5)
+    control = b"\x07" + bytes(40) + words(1) + b"\x29" + obj + bytes(20)
+    trigger = b"\x22" + bytes(136) + words(1) + bytes(48) + code(msg) + bytes(12)
+    brain = words(0) + b"\1" + obj + words(1) + control + words(0, 1) + b"\x1c" + bytes(50)
+
+    def layout(self, data):
+        return verify.inspect_payload(PROBE, "fixture", data, "--layout")
+
+    def test_empty_and_decoy(self):
+        data = self.pre + self.empty + Details.unset + b"other" + Details.active
+        row, = self.layout(data)
+        self.assertEqual((row["exit_start"], row["trigger_start"], row["object_starts"],
+                          row["camera"], row["end"]), (180, 220, [224, 228], 232, 273))
+        self.assertEqual(row["ranges"], [["Script", 140, 180], ["Script", 180, 220]])
+        with self.assertRaisesRegex(ValueError, "ambiguous"):
+            verify.inspect_payload(PROBE, "fixture", data, "--details")
+
+    def test_nested_and_trailing(self):
+        body = code(words(7, 27, 1, 0, 2) + bytes(33)) + code() + words(1) + self.trigger
+        body += words(1) + self.obj + words(0)
+        raw = self.pre + body + Details.active + self.brain
+        r, = self.layout(raw)
+        self.assertEqual(r["end"], len(raw))
+        self.assertEqual(r["camera"], len(self.pre + body))
+        self.assertEqual(r["exit_start"], 233)
+        self.assertEqual(r["ranges"][0], ["Command", 180, 233])
+        self.assertEqual(r["ranges"][-1], ["Brain", r["after"], len(raw)])
+        self.assertEqual(sum(t == "Script" for t, a, b in r["ranges"]), 6)
+        self.assertTrue(all(140 <= a < b <= r["end"] for t, a, b in r["ranges"]))
+        for pos in (0, 141, r["camera"]-2, r["after"]-1, len(raw)-1):
+            with self.assertRaises(ValueError):
+                self.layout(raw[:pos])
+
+    def test_structural_rejections(self):
+        for invalid in (code(words(999)), code(words(2, 3, 999)), code(words(7, 12345)),
+                        code(words(2) + words(17)*45 + words(1, 0)*46),
+                        bytes(32) + words(0, 0), bytes(32) + words(1, 0xffffffff)):
+            with self.assertRaises(ValueError):
+                self.layout(self.pre + invalid + code() + words(0, 0, 0) + Details.unset)
+        for part in (words(1, 0), words(0xffffffff), words(0, 1) + self.obj.replace(
+                self.anim, b"\x00" + self.anim[1:]) + words(0), words(0, 0, 0) + b"\x01"):
+            with self.assertRaises(ValueError):
+                self.layout(self.pre + code() * 2 + part + Details.unset)
+        with self.assertRaises(ValueError):
+            self.layout(self.pre + self.empty + Details.active + self.brain[:-1])
+
+    def test_fail_before_emitting_any_shot(self):
+        raw = level()
+        for pos in (77173, 77160):
+            raw = raw[:pos+12] + self.empty + Details.unset + raw[pos+12:]
+        res = subprocess.run([PROBE, "--layout"], input=raw, capture_output=True, timeout=5)
+        self.assertEqual((res.returncode, res.stdout), (1, b""))
+        self.assertIn(b"ID at byte", res.stderr)
+
+    def test_other_command_forms(self):
+        binary = words(1, 7, 1, 8)
+        commands = [words(2, 3, 12) + binary, words(5), words(4), words(6),
+                    words(8, 12) + binary, words(9), words(10), words(13) + bytes(34),
+                    words(29) + bytes(272), words(30) + bytes(16) + words(5) + bytes(33),
+                    words(36) + bytes(256), words(37, 1, 1)]
+        raw = self.pre + code(*commands) + code() + words(0, 0, 0) + Details.unset
+        r, = self.layout(raw)
+        self.assertEqual([raw[a:b] for t, a, b in r["ranges"] if t == "Command"], commands)
+
+    def test_compare_independent_ranges(self):
+        data = self.pre + self.empty + Details.unset
+        idx = json.loads(run(data).stdout)
+        rows = self.layout(data)
+        scanned = verify.inspect_payload(PROBE, "scan", data, "--details")
+        checked = layout_evidence.check(data, idx, rows, scanned)
+        row = checked[4001]
+        self.assertEqual(layout_evidence.summary(checked)["observed_kinds_total"], 2)
+        line = "[openmib] range id=4001 kind=Script start=140 end=180"
+        second = "[openmib] range id=4001 kind=Script start=180 end=220"
+        bits = "".join(f"{u:08x}" for u in row["words"])
+        body = ("[openmib] body id=4001 parent=400 flags=5 prefix_end=140 "
+                f"camera=232 words={bits} tail=0 after=273 end=273")
+        log = "\n".join(("[mib-host] Bound IATs: dispatch=8941",
+                         r"[mib-host] Booting C:\MiB.exe (0x00445390)",
+                         "[script] +1.00s click (140, 82)", r'[io] READ  "C:\DATA\UNIT.mib"',
+                         "[openmib] shot id=4001 offset=128", line, second, body,
+                         "[mib-host] Script completed after 3s"))
+
+        def compare(text):
+            return verify.compare_trace(text, "retail-en-1.00", {"unit": [("shot", 4001, 128)]},
+                                        ["unit"], [], {"unit": checked}, require_ranges=True)
+
+        self.assertEqual(compare(log)["verified_ranges"], 2)
+        for old, new in ((line, ""), (line, second), (line, line + "\n" + line),
+                         (line + "\n" + second, ""), (second, second.replace("4001", "4002")),
+                         ("kind=Script", "kind=Cel2D"), ("end=180", "end=179"), ("end=273", "end=272")):
+            with self.assertRaises(ValueError):
+                compare(log.replace(old, new))
+        for key, value in (("camera", 231), ("trigger_start", 219), ("object_starts", [225, 228]),
+                           ("ranges", []), ("end", 274)):
+            with self.assertRaises(ValueError):
+                layout_evidence.check(data, idx, [{**rows[0], key: value}], scanned)
+
+    def test_return_offset_inside_window(self):
+        data = self.pre + self.empty + Details.active + self.brain
+        row, = self.layout(data)
+        row["limit"] = len(data) + 4
+        bits = "".join(f"{u:08x}" for u in row["words"])
+        body = ("[openmib] body id=4001 parent=400 flags=5 prefix_end=140 "
+                f"camera=232 words={bits} tail=1 after=273 end=")
+        shot_evidence.check_body(body + str(len(data)), row)
+        with self.assertRaisesRegex(ValueError, "return position"):
+            shot_evidence.check_body(body + str(len(data)+1), row)
+
+    def test_trigger_prediction(self):
+        raw = self.pre + code() * 2 + words(1) + self.trigger + words(0, 0) + Details.unset
+        row, = self.layout(raw)
+        a, b = layout_evidence.parts(row, "Trigger")[0]
+        data = bytearray(raw)
+        data[a:a+4] = b"UNIT"
+        data[a+36:a+84] = struct.pack("<12f", *range(12))
+        text = ("# trigger Ignored\ntrigger Unit {\nSetPoint 0 42 42 42\n"
+                "setpoint 0 0 1 2\nsetpoint 2 6 7 8\nsetpoint 3 9 10 11\n"
+                "setpoint 1 3 4 5 # comment\n}\ntrigger extra\n")
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root, "unit.sht")
+            path.write_text(text)
+            self.assertEqual(layout_evidence.compare_triggers(data, {4001: row}, {4001: path}),
+                             (1, [[4001, 9, "EXTRA"]], [[4001, 4, 0]]))
+            for old, new in (("Unit", "Other"), ("0 1 2", "0 1 -2"),
+                             ("setpoint 2", "# setpoint 2"), ("setpoint 2", "setpoint 7")):
+                path.write_text(text.replace(old, new))
+                with self.assertRaises(ValueError):
+                    layout_evidence.compare_triggers(data, {4001: row}, {4001: path})
 
 
 class Installer(unittest.TestCase):

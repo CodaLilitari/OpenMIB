@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from typing import Literal
 
-import shot_evidence
+import layout_evidence
 import verify
 from smoke_report import summarize
 
@@ -19,6 +19,7 @@ class Hooks:
         self.demo = args.demo
         self.teasers = args.teasers
         self.require_fields = args.require_fields
+        self.require_ranges = args.require_ranges
         self.copy_mode = args.copy_mode
         self.sources = args.sources
         self.traces = {"it": args.it_traces, "en": args.en_traces}
@@ -28,7 +29,8 @@ class Hooks:
     def verify_edition(self, edition: Edition) -> dict:
         """Rerun the native reader and configured source, demo and saved trace comparisons."""
         report = verify.verify(self.roots[edition], self.probe, self.sources, self.traces[edition],
-                               self.demo, self.teasers, self.require_fields, self.copy_mode)
+                               self.demo, self.teasers, self.require_fields, self.copy_mode,
+                               self.require_ranges)
         verify.require(report["edition"] == self.pins[edition]["id"], "incorrect edition binding")
         return {"ok": True, "edition": report["edition"],
                 "compiled_inputs": sum(report["headers"].values()),
@@ -36,6 +38,8 @@ class Hooks:
                 "shots": sum(row["shots"] for row in report["levels"].values()),
                 "sources_checked": report["source_check"], "path_remaps": len(report["path_repairs"]),
                 "shot_details": report["shot_details"], "saved_traces": report.get("runtime"),
+                "level_layout": report["level_layout"], "standalone_layout": report["standalone_layout"],
+                "source_triggers": report.get("source_triggers"),
                 "demo": report.get("demo"), "teasers": report.get("teasers")}
 
     def inspect_shot(self, edition: Edition, level: Level, shot: int) -> dict:
@@ -51,8 +55,7 @@ class Hooks:
 
         def locate(payload):
             idx = verify.inspect_payload(self.probe, key, payload)
-            records = verify.inspect_payload(self.probe, key, payload, "--details")
-            details = shot_evidence.validate(payload, idx, records)
+            details = verify.inspect_shots(self.probe, key, payload, idx)
             for scene in idx["scenes"]:
                 for item in scene["shots"]:
                     if item["id"] == shot:
@@ -62,6 +65,8 @@ class Hooks:
                                 "flags": row["flags"], "firstperson": bool(row["flags"] & 4),
                                 "nobackplane": bool(row["flags"] & 2),
                                 "camera_offset": row["camera"],
+                                "end": row["end"], "body_sha256": row["body_sha256"],
+                                "records": layout_evidence.summary({shot: row})["records"],
                                 "camera_set": row["words"][-1] != 0xbf800000,
                                 "brain_marker": bool(row["tail"])}
             return {"present": False}
@@ -102,6 +107,7 @@ def main():
     parser.add_argument("--demo", type=Path)
     parser.add_argument("--teasers", action="store_true")
     parser.add_argument("--require-fields", action="store_true")
+    parser.add_argument("--require-ranges", action="store_true")
     parser.add_argument("--copy-mode", choices=("shadow", "native"))
     parser.add_argument("--serve", action="store_true", help="serve MCP over stdio instead of one JSON run")
     args = parser.parse_args()

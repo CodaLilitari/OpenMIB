@@ -1,0 +1,59 @@
+#include "openmib.h"
+#include <stdio.h>
+#include <string.h>
+
+#define CHECK(test) do { if (!(test)) { fprintf(stderr, "line %d: %s\n", __LINE__, #test); return 1; } } while (0)
+
+typedef struct {
+    const char *name;
+    size_t a, b;
+} part;
+static const part wanted[] = {
+    {"Command", 53, 138}, {"Script", 13, 138}, {"Script", 138, 178},
+    {"Object2D", 186, 203}, {"Object2D", 253, 270}, {"Brain", 248, 282}
+};
+
+typedef struct { size_t seen; int failed; } visits;
+static void check_range(void *ctx, const char *name, size_t a, size_t b) {
+    visits *v = ctx;
+    if (v->seen >= sizeof wanted / sizeof *wanted) { v->failed = 1; return; }
+    const part *next = &wanted[v->seen++];
+    if (strcmp(next->name, name) || a != next->a || b != next->b) {
+        fprintf(stderr, "unexpected %s [%zu,%zu) at visit %zu\n", name, a, b, v->seen);
+        v->failed = 1;
+    }
+}
+
+int main(void) {
+    /* A deliberately unaligned ID, one message and an empty exit. One
+       top-level object and another inside the optional trailing brain. */
+    uint8_t data[286] = {0};
+    data[1] = 0xa1; data[2] = 0x0f;   /* 4001 */
+    data[5] = 0x90; data[6] = 0x01;   /* 400 */
+    data[9] = 1;
+    data[45] = data[49] = data[170] = 1;
+    data[53] = 12;
+    data[182] = 1;
+    data[245] = 0x80; data[246] = 0xbf;
+    data[247] = data[252] = 1;
+    om_shot_layout out;
+    unsigned char snapshot[sizeof out];
+    memset(&out, 0xa5, sizeof out);
+    memcpy(snapshot, &out, sizeof out);
+    CHECK(om_walk_shot(NULL, 1, 0, 1, &out, NULL, NULL));
+    CHECK(om_walk_shot(data, sizeof data, 1, 282, NULL, NULL, NULL));
+    CHECK(om_walk_shot(data, sizeof data, SIZE_MAX, 282, &out, NULL, NULL));
+    CHECK(om_walk_shot(data, sizeof data, 1, SIZE_MAX, &out, NULL, NULL));
+    CHECK(om_walk_shot(data, SIZE_MAX, 1, 282, &out, NULL, NULL));
+    /* The real buffer is longer than the reader window. Trailing bytes
+       must never satisfy a short window or change the result on failure. */
+    for (size_t stop = 0; stop < 282; ++stop) {
+        CHECK(om_walk_shot(data, sizeof data, 1, stop, &out, NULL, NULL));
+        CHECK(memcmp(snapshot, &out, sizeof out) == 0);
+    }
+    visits v = {0};
+    CHECK(!om_walk_shot(data, sizeof data, 1, sizeof data, &out, check_range, &v));
+    CHECK(!v.failed && v.seen == sizeof wanted / sizeof *wanted);
+    CHECK(out.fields.id == 4001 && out.fields.camera_offset == 207 && out.end == 282);
+    return 0;
+}

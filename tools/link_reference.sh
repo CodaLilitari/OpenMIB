@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Link an optional Linux x86-64 experiment from an existing reference build.
 set -euo pipefail
-if [[ $# != 5 ]]; then
-    echo "Usage: bash link_reference.sh {it|en} {observe|shadow|native|fixed-shadow|fixed-native} OBJ PCRECOMP OUTPUT" >&2
+if [[ $# != 5 && ( $# != 6 || $6 != ranges ) ]]; then
+    echo "Usage: bash link_reference.sh {it|en} {observe|shadow|native|fixed-shadow|fixed-native} OBJ PCRECOMP OUTPUT [ranges]" >&2
     exit 2
 fi
 root=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -20,6 +20,17 @@ if [[ $out == "$root"/* || -e $5 || -L $5 || ! -d $(dirname "$out") ]]; then
     exit 2
 fi
 extra=()
+if [[ $# == 6 ]]; then
+    names=(Script Trigger Object2D Cel2D Anim2D Brain Control TextBox SoundStatic)
+    case $1 in
+        it) addresses=(00418150 00421FE0 00439EF0 00418270 00436010 0041FB50 0041CDA0 00433F10 00436800) ;;
+        en) addresses=(00418140 00421FD0 00439F00 00418260 00436020 0041FB40 0041CD90 00433F20 00436810) ;;
+    esac
+    extra+=(-DOM_RANGES)
+    for i in "${!names[@]}"; do
+        extra+=("-DOM_${names[i]}=sub_${addresses[i]}" "-Wl,--wrap=sub_${addresses[i]}")
+    done
+fi
 case "$mode" in
     observe) ;;
     shadow|native|fixed-shadow|fixed-native)

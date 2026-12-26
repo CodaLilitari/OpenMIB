@@ -22,7 +22,31 @@ Ten shot identifiers are shared in the same relative order. The demo alone index
 
 In the compiled demo the 12-byte prefix at 280282 gives ID 1149, scene 114 and flags 1. The camera starts at **281345**. Seven numbers from the surviving Italian camera directive, converted to binary32, match all seven corresponding words. Inserting the observed up vector `(0, 1, 0)` predicts the entire 40-byte block. The following byte at 281385 is zero, consistent with the absence of an active `brain` directive. The other ten demo shots share their parent, flags, ten camera words and following marker with both retail levels.
 
-The [native reader](format.md#shot-details) finds this block independently of the text file. Run with `--sources` to check the script prediction. This comparison covers particular fields. The rest of the shot, the art path that the demo actually resolves, and the sequence seen by a player need separate evidence.
+The [native reader](format.md#shot-details) finds this block independently of the text file. Run with `--sources` to check the script prediction. This comparison covers particular fields. The structural check below locates the enclosing records. The lookup path that the demo actually resolves and the sequence seen by a player need separate evidence.
+
+## The turn in shot 1141
+
+The sequence in the index alone could not tell us what connected the shots. The strongest evidence is in the previous shot, **1141**. On the Italian disc, `Data/NewYork/1141.sht` lines 273–288 preserve a commented trigger named `SHOT1149`. The active trigger at line 246 is `SHOT1142`. Four points define the same area in each block. All twelve coordinates agree bit for bit with the compiled demo and both compiled retail builds after binary32 conversion.
+
+The trigger names and messages below come from [walking the records](shot-layout.md). The leading trigger tag is one byte before each listed trigger start. Message offsets include the four-byte opcode.
+
+| Field in shot 1141 | October demo | Both retail builds |
+| --- | ---: | ---: |
+| Trigger record | 278201 | 262413 |
+| Trigger name | SHOT1149 | SHOT1142 |
+| Message 652 | 278429 | 262811 |
+| Message 851 | 278514 | 262984 |
+| Destination in both messages | 1149 | 1142 |
+
+Within each pair of **85-byte scene-manager messages**, only byte 81 differs, using zero-based offsets. It is the low byte of the final four-byte shot number. The demo contains 0x7D and retail contains 0x76 there. The corresponding source messages are commented out on lines 285 and 286 and active on lines 259 and 264. This comparison concerns these two messages. The enclosing triggers also differ in script count and other contents. In particular, the demo's own shot 1149 still contains a trigger *named* `SHOT1142`. Finding a label alone would have been misleading.
+
+Shot 1149 itself runs from its ID at 280282 to byte 281386, end excluded. It contains four scripts, eight command records, one trigger and two 2D objects. One animation frame contains a script at [281029, 281215). Its message 805 at 281122 names `GIGAWATT.AVI`. The second object contains a cel record at [281240, 281269) with the name `DEMO1.BMP` at 281244. The editable file also has these two references on lines 51 and 31 respectively. These observations narrow the references to particular records. We have not watched this demo execute either operation.
+
+Of the ten shared New York shots, **1102, 1103, 1111, 1131 and 1191** have identical bytes from ID to reader return in the demo and each retail edition. The other five differ despite the matching camera fields. The demo's 1091 entry script is empty. Retail adds a 53-byte command.
+
+## Ten extra volume controls
+
+There is a separate difference in `9800.BIN`. Counting the serialized controls gives **21 in the demo and 11 in each retail release**. All three files contain ten sound-effect volume controls and a help control. The demo has an additional ten named `MUSICVOL1` through `MUSICVOL10`. The shot itself is 4,090 bytes longer there. The names establish a difference in the options data. Visibility, input handling and audio behavior remain untested.
 
 ## The installer supplies the missing folders
 
@@ -87,7 +111,7 @@ python3 -B tools/verify.py --probe "$PROBE" --root "$IT" --sources "$IT" --demo 
 python3 -B tools/verify.py --probe "$PROBE" --root "$EN" --sources "$IT" --demo "$DEMO" --json
 ```
 
-Omit `--sources` to compare the compiled data alone. The verifier checks the level graph, teaser filename interval, data revisions, standalone IDs, the two DLLs and, when supplied, the source comment and shot file. For the image comparison, include the twelfth input `DEMO1.BMP` in the demo folder or use the same installer. Keep the retail `Art/Common` tree intact. The verifier checks both file digests and sends the two BMPs to the C reader over standard input. It compares the full result to the [pinned table](../data/demo.json).
+Omit `--sources` to compare the compiled data alone. The verifier checks the level graph, teaser filename interval, data revisions, standalone IDs, the two DLLs and, when supplied, both trigger blocks, the source comment and the shot file. The JSON includes `demo.branch` for the target changes, message offsets, identical bodies and options comparison. For the image comparison, include the twelfth input `DEMO1.BMP` in the demo folder or use the same installer. Keep the retail `Art/Common` tree intact. The verifier checks both file digests and sends the two BMPs to the C reader over standard input. It compares the full result to the [pinned table](../data/demo.json).
 
 ```sh
 python3 -B tools/verify.py --probe "$PROBE" --root "$IT" --demo "$DEMO" --teasers --json
