@@ -28,6 +28,7 @@ On Windows use the environment's `Scripts/python.exe`. Configure your local clie
 | --- | --- | --- |
 | `verify_edition` | `{"edition":"it"}` | Recomputes the native index and input hashes. Includes configured script, saved trace and demo checks. Omitted inputs are flagged as unchecked or null. |
 | `inspect_shot` | `{"edition":"en","level":"newyork","shot":1149}` | Checks the EXE and level hashes and reports presence, parent scene, tag and ID positions. Compares the demo for New York if configured. |
+| `compare_teasers` | `{"edition":"it"}` | Checks the edition and both bitmap hashes, then compares palette entries, stored indices and RGB colors. Requires `--demo` with `DEMO1.BMP` and the retail artwork directory. Returns counts and digests only. |
 | `check_smoke` | `{"edition":"en"}` | Reads the configured JSON, checks stop reasons, observed levels and agents, save and restore evidence, New York demo read and decoded frames per movie. Returns a report hash and short failure labels. |
 
 Tool calls accept no paths, shell commands or game input events. They run only the operator-selected native probe and read local inputs. They do not launch the game or run the installer. A label on a saved smoke report comes from the operator. The report reader cannot identify the executable or prove a new run occurred. Look for `ok` in the response. An earlier run with normal script exits but no save gives `save_write`, `save_header` and `save_restore` failures.

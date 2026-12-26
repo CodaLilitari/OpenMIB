@@ -156,8 +156,8 @@ def compare_trace(log, edition, expected, route, startup):
             "trace_sha256": digest(log.encode())}
 
 
-def inspect_payload(probe, key, payload):
-    result = subprocess.run([str(probe.resolve())], input=payload, capture_output=True,
+def inspect_payload(probe, key, payload, *args):
+    result = subprocess.run([str(probe.resolve()), *args], input=payload, capture_output=True,
                             timeout=10, check=False)
     require(result.returncode == 0, f"{key}: {result.stderr.decode(errors='replace')}")
     return json.loads(result.stdout)
@@ -188,6 +188,26 @@ def demo_members(path, pins):
     for name, content in members.items():
         require(digest(content) == pins[name]["sha256"], f"wrong demo hash for {name}")
     return members
+
+
+def compare_teasers(probe, demo, root):
+    """Compare the separately pinned pictures. No decoding or rendering by the host OS."""
+    pins = json.loads(MANIFEST.with_name("demo.json").read_text(encoding="utf-8"))["teasers"]
+    require(demo is not None, "bitmap comparison needs --demo")
+    left = demo_members(demo, {"DEMO1.BMP": pins["demo"]})["DEMO1.BMP"]
+    path = root
+    for component in ("art", "common", "demo1.bmp"):
+        matches = [child for child in path.iterdir() if child.name.casefold() == component]
+        require(len(matches) == 1, f"missing or ambiguous retail {component}")
+        path = matches[0]
+    require(path.is_file() and path.stat().st_size == pins["retail"]["size"], "wrong retail BMP size")
+    right = path.read_bytes()
+    require(digest(right) == pins["retail"]["sha256"], "wrong retail BMP digest")
+    require(left[:54] == right[:54], "different BMP headers")
+    result = inspect_payload(probe, "DEMO1.BMP", left + right, "--bitmaps")
+    require(result == pins["comparison"], "native BMP comparison differs from reference")
+    return {"demo_sha256": digest(left), "retail_sha256": digest(right),
+            "header_bytes_equal": 54, "comparison": result}
 
 
 def compare_demo(path, probe, retail, retail_payload, retail_pin, sources):
@@ -241,7 +261,7 @@ def compare_demo(path, probe, retail, retail_payload, retail_pin, sources):
             "italian_source_checked": bool(sources)}
 
 
-def verify(root, probe, sources=None, traces=None, demo=None):
+def verify(root, probe, sources=None, traces=None, demo=None, teasers=False):
     pins = json.loads(MANIFEST.read_text(encoding="utf-8"))
     files = read_tree(root)
     exe_hash = digest(files["mib.exe"].read_bytes())
@@ -299,6 +319,8 @@ def verify(root, probe, sources=None, traces=None, demo=None):
               "source_check": source is not None, "path_repairs": repairs, "levels": levels}
     if demo:
         result["demo"] = compare_demo(demo, probe, *newyork, pin, source)
+    if teasers:
+        result["teasers"] = compare_teasers(probe, demo, root)
     if traces:
         routes = [["newyork", "hq", "arctic", "amazon"],
                   ["newyork", "gallery", "frales", "undergnd", "temple"]]
@@ -315,12 +337,13 @@ def main():
     ap.add_argument("--probe", type=Path, required=True, help="built openmib-probe executable")
     ap.add_argument("--sources", type=Path, help="Italian disc root for independent source check")
     ap.add_argument("--demo", type=Path, help="October 1997 self-extracting ZIP or flat member directory")
+    ap.add_argument("--teasers", action="store_true", help="also verify the demo and retail DEMO1.BMP")
     ap.add_argument("--traces", type=Path, nargs=2, metavar=("PART1", "PART2"),
                     help="optional instrumented Linux host logs for both smoke routes")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args()
     try:
-        report = verify(args.root, args.probe, args.sources, args.traces, args.demo)
+        report = verify(args.root, args.probe, args.sources, args.traces, args.demo, args.teasers)
     except (OSError, ValueError, KeyError, zipfile.BadZipFile, subprocess.SubprocessError) as exc:
         print(f"Verification failed: {exc}", file=sys.stderr)
         return 1
@@ -343,6 +366,10 @@ def main():
         demo = report["demo"]
         print(f"New York demo: {demo['scenes']} scenes, {demo['shots']} shots, "
               f"{demo['shared_shots']} shared with retail. Demo-only shots: {demo['demo_only']}.")
+    if "teasers" in report:
+        bmp = report["teasers"]["comparison"]
+        print(f"Teasers: {bmp['rgb_differences']:,} of {bmp['width'] * bmp['height']:,} "
+              f"RGB pixels differ, {bmp['palette_differences']} palette entries differ.")
     return 0
 
 

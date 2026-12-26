@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-The native data index, retail reference observer and local test tools are implemented. The standalone C11 library and probe build with GCC, Clang and MSVC x64. All twelve synthetic tests passed on each compiler. Both edition reports agreed across all three builds. The opt-in reference logs came from Linux. Windows verified the native reader against those logs offline.
+The native data index, retail reference observer and local test tools are implemented. The standalone C11 library and probe build with GCC, Clang and MSVC x64. All synthetic tests passed on each compiler. Both edition reports agreed across all three builds. The opt-in reference logs came from Linux. Windows verified the native reader against those logs offline.
 
 | Boundary | Demonstrated | Still open |
 | --- | --- | --- |
@@ -10,7 +10,7 @@ The native data index, retail reference observer and local test tools are implem
 | Binary data | Retail and demo headers, level names, starting shots, standalone IDs, ordered scene and shot indexes | Record bodies, resource bindings, save compatibility |
 | Source | 733-file inventory, active manifest graph, 38 explicit substitutions | Script semantics, compilation and unused branches |
 | Reference | All 8 levels, 315 IDs and byte positions plus 6 startup reads per edition over two runs | Per-call state, field parity and frame effects |
-| October demo | 11 verified members, 7 New York scenes, 11 shots including 1149 | Playback, other builds and runtime effects |
+| October demo | 11 base members plus DEMO1.BMP, 7 New York scenes, 11 shots including 1149, 535 RGB matches | Playback, other builds and runtime effects |
 | Game routines | **0 replaced** | No native gameplay, display, input, sound or player |
 
 Counts in Vespera's dispatch table include alias stubs and library entries. They are unsuitable as a native game-code coverage denominator. Record verified routines and their evidence individually.

@@ -8,7 +8,7 @@ OpenMIB is a native C11 research project for the Windows PC data formats of *Men
 
 ## A demo shot left on a retail disc
 
-The October PC demo indexes **shot 1149** at the end of scene 114 in New York. The Italian retail disc still carries the editable shot, with its scene reference commented out. Both examined retail levels use 1142 in its place. [Read the comparison and reproduce it](docs/demo.md) or see [what was on the Italian disc](docs/disc-research.md).
+The October PC demo indexes **shot 1149** at the end of scene 114 in New York. The Italian retail disc still carries the editable shot, with its scene reference commented out. Both examined retail levels use 1142 in its place. Two different `DEMO1.BMP` files have the same size and headers, yet only 535 of 307,200 RGB pixels match. [Read the comparison and reproduce it](docs/demo.md) or see [what was on the Italian disc](docs/disc-research.md).
 
 ## Build and test
 
@@ -20,7 +20,7 @@ cmake --build ../openmib-build --config Release
 ctest --test-dir ../openmib-build -C Release --output-on-failure
 ```
 
-For CMake earlier than 3.20, run the last command inside the build directory without `--test-dir`. The twelve synthetic tests need no retail files. For a compiler-only build, configure with `-DBUILD_TESTING=OFF`.
+For CMake earlier than 3.20, run the last command inside the build directory without `--test-dir`. The synthetic tests need no retail files. For a compiler-only build, configure with `-DBUILD_TESTING=OFF`.
 
 ### Inspect a single file
 
@@ -39,7 +39,7 @@ python3 -B tools/verify.py --probe ../openmib-build/openmib-probe --root "$IT" -
 python3 -B tools/verify.py --probe ../openmib-build/openmib-probe --root "$EN" --sources "$IT"
 ```
 
-Omit `--sources` for binary-only verification. Add `--json` to record the hashes, all path substitutions and per-level counts. With known data, the verifier requires SHA-256 matches for 35 inputs in each edition. Optional `--traces PART1 PART2` checks observed IDs, byte positions and order using instrumented Linux runs. Add `--demo PATH` to compare the October demo installer or a directory of its selected members. See [reference procedure](docs/reference.md).
+Omit `--sources` for binary-only verification. Add `--json` to record the hashes, all path substitutions and per-level counts. With known data, the verifier requires SHA-256 matches for 35 inputs in each edition. Optional `--traces PART1 PART2` checks observed IDs, byte positions and order using instrumented Linux runs. Add `--demo PATH` to compare the October demo installer or a directory of its selected members. Add `--teasers` with the demo to verify both local bitmaps and compare their actual colors. See [reference procedure](docs/reference.md).
 
 For local agent testing see the [JSON and MCP tools](docs/testing.md). They compare the pinned inputs, inspect individual shots and validate the evidence in a saved smoke report. No server is required to build or test the library.
 

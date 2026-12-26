@@ -1,13 +1,9 @@
 /* Original C11 reader for PC level indexes. See docs/format.md. */
 #include "openmib.h"
+#include "le.h"
 #include <string.h>
 
 enum { HEADER_SIZE = 128, START_OFFSET = 77136, SCENE = 0x2a, SHOT = 0x2c };
-
-static uint32_t read32(const uint8_t *p) {
-    return (uint32_t)p[0] | (uint32_t)p[1] << 8 |
-           (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
-}
 
 static const char *classify(const uint8_t *b) {
     static const char retail[] = "\r\nGigawatt Studios\r\nMen in Black v1.00.37\r\n";

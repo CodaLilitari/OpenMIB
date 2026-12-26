@@ -59,6 +59,14 @@ class Hooks:
             result["demo"] = locate(verify.demo_members(self.demo, pins["members"])["NEWYORK.MIB"])
         return result
 
+    def compare_teasers(self, edition: Edition) -> dict:
+        """Compare pinned local demo and retail bitmaps. Returns measurements without artwork."""
+        root = self.roots[edition]
+        files = verify.read_tree(root)
+        verify.require(verify.digest(files["mib.exe"].read_bytes()) ==
+                       self.pins[edition]["files"]["mib.exe"], "incorrect edition binding")
+        return {"edition": edition, **verify.compare_teasers(self.probe, self.demo, root)}
+
     def check_smoke(self, edition: Edition) -> dict:
         """Check the configured saved smoke JSON. No game launch. Edition is the operator's label."""
         report = self.smoke[edition]
@@ -88,7 +96,7 @@ def main():
 
         server = FastMCP("OpenMIB local checks")
         hints = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
-        for tool in (hooks.verify_edition, hooks.inspect_shot, hooks.check_smoke):
+        for tool in (hooks.verify_edition, hooks.inspect_shot, hooks.compare_teasers, hooks.check_smoke):
             server.add_tool(tool, annotations=hints)
         server.run(transport="stdio")
         return 0

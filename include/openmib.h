@@ -27,4 +27,15 @@ typedef struct {
 /* Return NULL on success, else a static error message. Only use out on success.
    Only Level and Shot payloads are inspected. No file I/O. */
 const char *om_read_index(const uint8_t *data, size_t length, om_index *out);
+
+typedef struct {
+    size_t width, height, palette_differences;
+    size_t counts[2][2]; /* [RGB differs][index differs], excluding padding */
+} om_bitmap_result;
+
+/* Zero-copy comparison of 8-bit Windows BMPs, normalized for row order.
+   NULL on success. On error the output is untouched. */
+const char *om_compare_bitmaps(const uint8_t *left, size_t left_n,
+                               const uint8_t *right, size_t right_n,
+                               om_bitmap_result *result);
 #endif

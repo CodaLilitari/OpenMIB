@@ -18,7 +18,25 @@ Ten shot identifiers are shared in the same relative order. The demo alone index
 2. In the [Italian retail source material](disc-research.md), line 12 of `Data/NewYork/114.scn` comments out the link to `1149.sht`. That file still declares shot 1149 and names `Demo1.bmp`. Vespera [documented the abandoned shot](https://github.com/CodaLilitari/mib-recomp/blob/3963467152f9a5cbca0f23337156df0b8ec4675f/docs/dev-leftovers.md#L113). The actual demo binary supplies independent evidence that this ID shipped in a playable build.
 3. Both retail New York indexes omit the ID. Neither level file contains the bitmap filename. The Italian script names an Art/NewYork path. On both retail discs the bitmap is in Art/Common. That path discrepancy remains unresolved.
 
-The demo ZIP lists `DEMO1.BMP` at 308,278 bytes with CRC-32 `dcc741de`. The two retail files are the same size with CRC-32 `6e48cfe1`. They share SHA-256 `d5d4ece1ee4dc233c06f274914d6a86a2fc34c3c48dc1c3cd164c2c2283304c5`. The checksums distinguish the files. They cannot say whether the pixels changed. The demo image itself was not retrieved.
+## Two different teaser pictures
+
+The demo picture congratulates the player, advertises three agents and three missions and gives November 1997 as the release window. Blue outlines frame three agents. Both retail pictures show the same three-by-three montage of locations with a red “COMING SOON” across the middle. Their first row shows a bright interior, a dark corridor and a snowy landing pad.
+
+| DEMO1.BMP | October demo | Italian and UK retail |
+| --- | --- | --- |
+| CRC-32 | `dcc741de` | `6e48cfe1` |
+| SHA-256 | `8fddc229ac2795014c0e2ec40185a6856119e094c5874e4621e9a37be3c0c836` | `d5d4ece1ee4dc233c06f274914d6a86a2fc34c3c48dc1c3cd164c2c2283304c5` |
+| Distinct colors used | 213 | 246 |
+| Exact black pixels | 36,609 | 0 |
+
+All three files are 308,278 bytes with identical first 54 bytes. The two retail files are byte-identical. Each uncompressed 640 × 480 picture uses one byte per pixel to index its own color table. Of 256 palette entries, **237** have different RGB values. Counting unequal pixel indices gives 306,360 differences. Comparing the colors at matching coordinates instead gives **306,665 of 307,200 pixels** different (99.826%).
+
+| Same position | Equal palette index | Different palette index |
+| --- | ---: | ---: |
+| Equal RGB | 29 | 506 |
+| Different RGB | 811 | 305,854 |
+
+These are direct, unscaled comparisons. The portable C reader accounts for row padding and storage order and ignores the reserved byte of a palette entry. A separate Pillow decode agreed with all four counts. The smaller set of 535 matching positions does not imply shared artwork. [The Shot They Left on the Disc](https://richard-pemberton-research.darkahn.chatgpt.site/research/the-shot-they-left-on-the-disc) includes a local browser check for owners of both files.
 
 ## Which demo was examined
 
@@ -37,4 +55,11 @@ python3 -B tools/verify.py --probe "$PROBE" --root "$IT" --sources "$IT" --demo 
 python3 -B tools/verify.py --probe "$PROBE" --root "$EN" --sources "$IT" --demo "$DEMO" --json
 ```
 
-Omit `--sources` to compare the compiled data alone. The verifier checks the level graph, teaser filename interval, data revisions, standalone IDs, the two DLLs and, when supplied, the source comment and shot file. The separate bitmap checksum observation uses the ZIP directory and the local retail files. No image, audio, script text or executable is distributed here.
+Omit `--sources` to compare the compiled data alone. The verifier checks the level graph, teaser filename interval, data revisions, standalone IDs, the two DLLs and, when supplied, the source comment and shot file. For the image comparison, include the twelfth input `DEMO1.BMP` in the demo folder or use the same installer. Keep the retail `Art/Common` tree intact. The verifier checks both file digests and sends the two BMPs to the C reader over standard input. It compares the full result to the [pinned table](../data/demo.json).
+
+```sh
+python3 -B tools/verify.py --probe "$PROBE" --root "$IT" --demo "$DEMO" --teasers --json
+python3 -B tools/verify.py --probe "$PROBE" --root "$EN" --demo "$DEMO" --teasers --json
+```
+
+The optional `openmib-probe --bitmaps` mode consumes two consecutive complete BMP files, with the first file's length delimiting the second. It accepts the classic 40-byte information header and a full 256-color table. No image, audio, script text or executable is distributed here.

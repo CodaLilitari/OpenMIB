@@ -36,6 +36,55 @@ def run(raw):
     return subprocess.run([str(PROBE)], input=raw, capture_output=True, timeout=5)
 
 
+def bitmap(rows, palette, top_down=False, pad=0):
+    width = len(rows[0])
+    height = len(rows)
+    stride = (width + 3) & ~3
+    pixels = b"".join(bytes(row) + bytes([pad]) * (stride - width)
+                      for row in (rows if top_down else reversed(rows)))
+    head = struct.pack("<2sIII", b"BM", 1078 + len(pixels), 0, 1078)
+    dib = struct.pack("<IiiHHIIIIII", 40, width, -height if top_down else height, 1, 8,
+                      0, len(pixels), 0, 0, 256, 0)
+    return head + dib + b"".join(bytes(p) for p in palette).ljust(1024, b"\0") + pixels
+
+
+class Bitmap(unittest.TestCase):
+    palette = [(0, 0, 0, 0), (0, 0, 128, 0), (0, 255, 0, 0)]
+
+    def compare(self, a, b):
+        return verify.inspect_payload(PROBE, "bitmaps", a + b, "--bitmaps")
+
+    def test_padding_orientation_and_reserved_byte(self):
+        rows = [[2, 1, 2], [1, 0, 1]]
+        a = bitmap(rows, self.palette)
+        b = bitmap(rows, [(0, 0, 0, 255), *self.palette[1:]], True, 172)
+        result = self.compare(a, b)
+        self.assertEqual(result["same_rgb_same_index"], 6)
+        for k in ("palette_differences", "rgb_differences", "index_differences"):
+            self.assertEqual(result[k], 0)
+
+    def test_all_four_pixel_cases(self):
+        a = bitmap([[0, 1, 1, 2]], self.palette)
+        b = bitmap([[0, 2, 1, 0]], [self.palette[0], self.palette[2], self.palette[1]])
+        self.assertEqual(self.compare(a, b), {
+            "width": 4, "height": 1, "palette_differences": 2,
+            "index_differences": 2, "rgb_differences": 2,
+            "same_rgb_same_index": 1, "same_rgb_new_index": 1,
+            "new_rgb_same_index": 1, "new_rgb_new_index": 1})
+
+    def test_malformed_or_incompatible_bitmap(self):
+        a = bitmap([[0], [1]], self.palette)
+        errors = [b"", a[:54], a[:-1], a + b"x", bitmap([[0, 1]], self.palette)]
+        for offset, value in [(0, 0), (2, 0xffffffff), (10, 54), (14, 108), (18, 0),
+                              (18, 0xffffffff), (22, 0x80000000), (26, 1), (30, 1),
+                              (34, 13), (46, 16)]:
+            errors.append(a[:offset] + struct.pack("<I", value) + a[offset + 4:])
+        for b in errors:
+            for pair in ((a, b), (b, a)):
+                with self.assertRaisesRegex(ValueError, "bitmaps:"):
+                    self.compare(*pair)
+
+
 class Native(unittest.TestCase):
     def test_all_nonlevel_headers(self):
         for kind in ("Game Manager", "Player", "Weapon", "Item"):

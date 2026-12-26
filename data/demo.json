@@ -1,6 +1,27 @@
 {
   "id": "southpeak-demo-19971007",
   "catalog": "https://apajalista.net/id?id=34904",
+  "teasers": {
+    "demo": {
+      "size": 308278,
+      "sha256": "8fddc229ac2795014c0e2ec40185a6856119e094c5874e4621e9a37be3c0c836"
+    },
+    "retail": {
+      "size": 308278,
+      "sha256": "d5d4ece1ee4dc233c06f274914d6a86a2fc34c3c48dc1c3cd164c2c2283304c5"
+    },
+    "comparison": {
+      "width": 640,
+      "height": 480,
+      "palette_differences": 237,
+      "index_differences": 306360,
+      "rgb_differences": 306665,
+      "same_rgb_same_index": 29,
+      "same_rgb_new_index": 506,
+      "new_rgb_same_index": 811,
+      "new_rgb_new_index": 305854
+    }
+  },
   "members": {
     "9000.BIN": {
       "size": 3534,
