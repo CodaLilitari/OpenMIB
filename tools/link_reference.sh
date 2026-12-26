@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Link an optional Linux x86-64 experiment from an existing reference build.
 set -euo pipefail
-if [[ $# != 5 && ( $# != 6 || $6 != ranges ) ]]; then
-    echo "Usage: bash link_reference.sh {it|en} {observe|shadow|native|fixed-shadow|fixed-native} OBJ PCRECOMP OUTPUT [ranges]" >&2
+if [[ $# != 5 && ( $# != 6 || ( $6 != ranges && $6 != prefixes ) ) ]]; then
+    echo "Usage: bash link_reference.sh {it|en} {observe|shadow|native|fixed-shadow|fixed-native} OBJ PCRECOMP OUTPUT [ranges|prefixes]" >&2
     exit 2
 fi
 root=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -27,6 +27,15 @@ if [[ $# == 6 ]]; then
         en) addresses=(00418140 00421FD0 00439F00 00418260 00436020 0041FB40 0041CD90 00433F20 00436810 00418320 0042EDB0 00438880) ;;
     esac
     extra+=(-DOM_RANGES)
+    if [[ $6 == prefixes ]]; then
+        # Two readers already used for shots also appear here (Script and SoundStatic).
+        names+=(Anim Model Sound Health Ammo Weapon Item Element Actor ScrptObj Object Platform Creature Sprite2D)
+        case $1 in
+            it) addresses+=(00416810 00420FB0 004336C0 00410BB0 0041FF50 0042FB60 0043A1D0 0041D670 0042D2E0 0042A140 00426C10 00427E60 0043EE60 0043FB60) ;;
+            en) addresses+=(00416800 00420FA0 004336D0 00410BB0 0041FF40 0042FB70 0043A1E0 0041D660 0042D2F0 0042A150 00426C10 00427E70 0043EE70 0043FA80) ;;
+        esac
+        extra+=(-DOM_PREFIXES)
+    fi
     for i in "${!names[@]}"; do
         extra+=("-DOM_${names[i]}=sub_${addresses[i]}" "-Wl,--wrap=sub_${addresses[i]}")
     done

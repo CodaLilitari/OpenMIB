@@ -29,7 +29,7 @@ This is a structural index. It skips variable-length bodies, so arbitrary corrup
 
 ## Surrounding scene data
 
-`openmib-probe --scenes FILE` checks one Level and returns scene tag offsets, entry-position IDs, shot group ends, the stored initial shot where present, light-list offsets and scene ends. The [scene comparison](scene-layout.md) describes the two list formats and 26-byte footer. The variable data between the scene ID and the first list remains opaque.
+`openmib-probe --scenes FILE` checks one Level and returns scene tag offsets, entry-position IDs, shot group ends, the stored initial shot where present, light-list offsets and scene ends. The [scene comparison](scene-layout.md) describes the two list formats and 26-byte footer. Use `--prefixes` for the [object lists](scene-objects.md) between each scene ID and its entry transforms. A forward walk must reach the same byte as the independent backward search. Many fields inside those intervals remain opaque.
 
 ## Shot details
 

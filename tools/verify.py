@@ -8,6 +8,7 @@ import subprocess
 import sys
 import zipfile
 import layout_evidence
+import prefix_evidence
 import scene_evidence
 import shot_evidence
 
@@ -132,7 +133,8 @@ def events(idx):
 
 
 def compare_trace(log, edition, expected, route, startup, details=None, require_fields=False,
-                  copy_mode=None, require_ranges=False, scene_rows=None, require_scenes=False):
+                  copy_mode=None, require_ranges=False, scene_rows=None, require_scenes=False,
+                  require_prefixes=False):
     dispatch, entry = {"retail-en-1.00": (8941, "00445390"),
                        "retail-it-1.00": (8948, "00445480")}[edition]
     require(log.count("[mib-host] Script completed after") == 1 and
@@ -144,7 +146,8 @@ def compare_trace(log, edition, expected, route, startup, details=None, require_
     require(re.search(r"^\[script\] .*click \(\d+, 82\)", log, re.M),
             "no observed start input")
     copies = shot_evidence.copy_report(log, copy_mode)
-    scenes = require_scenes or "[openmib] scene-" in log
+    prefixes = require_prefixes or "[openmib] prefix-" in log
+    scenes = prefixes or require_scenes or "[openmib] scene-" in log
     require(not scenes or scene_rows is not None, "scene layout required")
     ranges = scenes or require_ranges or "[openmib] range" in log
     fields = ranges or require_fields or copies is not None or "[openmib] body" in log
@@ -164,7 +167,7 @@ def compare_trace(log, edition, expected, route, startup, details=None, require_
                 require(current == startup, "unexpected startup shot IDs or positions")
             current = []
             observed.append((match[1].lower(), current))
-        elif line.startswith("[openmib] scene-"):
+        elif line.startswith(("[openmib] scene-", "[openmib] prefix-")):
             require(pending is None and observed, "scene range outside scene")
             scene_log.append(line)
         elif line.startswith("[openmib] range"):
@@ -197,7 +200,9 @@ def compare_trace(log, edition, expected, route, startup, details=None, require_
     require(pending is None, "missing final shot body")
     require([k for k, _ in observed] == route, "wrong or incomplete level order")
     if scenes:
-        target = [s for name in route for s in scene_evidence.trace_lines(scene_rows[name])]
+        target = [s for name in route for s in scene_evidence.trace_lines(scene_rows[name], prefixes)]
+        require(not prefixes or any(s.startswith("[openmib] prefix-range ") for s in scene_log),
+                "no scene prefix records")
         require(scene_log == target, "scene boundaries or nested scene readers differ")
     for key, actual in observed:
         if actual != expected[key]:
@@ -205,9 +210,12 @@ def compare_trace(log, edition, expected, route, startup, details=None, require_
                        min(len(actual), len(expected[key])))
             raise ValueError(f"{key}: reader call {pos + 1} expected {expected[key][pos:pos+1]}, "
                              f"observed {actual[pos:pos+1]}")
-    return {"route": route, "level_reader_calls": sum(len(c) for _, c in observed),
+    agents = re.findall(r'^\[io\] READ\s+"C:\\DATA\\(AGENT\w*)\.bin"$', log, re.I | re.M)
+    return {"route": route, "agent_reads": [name.upper() for name in agents],
+            "level_reader_calls": sum(len(c) for _, c in observed),
             "pre_level_shot_calls": len(startup), "ids_and_offsets": True,
             "verified_bodies": bodies, "verified_ranges": verified_ranges, "buffer_copy": copies,
+            "prefix_ranges": sum(x.startswith("[openmib] prefix-range ") for x in scene_log),
             "scene_returns": sum(x.startswith("[openmib] scene-end ") for x in scene_log),
             "scene_ranges": sum(x.startswith("[openmib] scene-range ") for x in scene_log),
             "trace_sha256": digest(log.encode())}
@@ -326,6 +334,8 @@ def compare_demo(path, probe, retail, retail_payload, retail_pin, sources,
     demo_details = inspect_shots(probe, "demo New York", data, ny, scripts)
     demo_scenes = scene_evidence.check(data, ny, demo_details,
                                        inspect_payload(probe, "demo New York", data, "--scenes"))
+    prefix_evidence.check(data, demo_scenes, inspect_payload(probe, "demo New York", data, "--prefixes"))
+    prefixes = prefix_evidence.compare_demo(data, demo_scenes, retail_payload, retail_scenes, sources)
     scene_check = scene_evidence.compare_demo(data, demo_scenes, retail_payload, retail_scenes)
     branch = layout_evidence.compare(data, retail_payload, demo_details, retail_details,
                                      startup[9800], retail_options, scripts)
@@ -341,15 +351,16 @@ def compare_demo(path, probe, retail, retail_payload, retail_pin, sources,
             "shared_shots": len(set(shots) & set(other)), "teaser_references": refs,
             "italian_source_checked": bool(sources), "details": shot_evidence.summarize(demo_details),
             "layout": layout_evidence.summary({**startup, **demo_details}), "branch": branch,
-            "scene_layout": scene_check,
+            "scene_layout": scene_check, "scene_prefixes": prefixes,
             "shared_shot_fields": len(same), "camera_1149": teaser["camera"],
             "teaser_fields": {k: teaser[k] for k in ("parent", "flags", "tail", "after")},
             "teaser_script_parameters_checked": 7 if sources else 0}
 
 
 def verify(root, probe, sources=None, traces=None, demo=None, teasers=False,
-           require_fields=False, copy_mode=None, require_ranges=False, require_scenes=False):
-    require(traces or not (require_fields or copy_mode or require_ranges or require_scenes),
+           require_fields=False, copy_mode=None, require_ranges=False, require_scenes=False,
+           require_prefixes=False):
+    require(traces or not (require_fields or copy_mode or require_ranges or require_scenes or require_prefixes),
             "reference checks require --traces")
     pins = json.loads(MANIFEST.read_text(encoding="utf-8"))
     files = read_tree(root)
@@ -408,7 +419,9 @@ def verify(root, probe, sources=None, traces=None, demo=None, teasers=False,
         scene_rows[name] = scene_evidence.check(payload, idx, details[name],
                                                 inspect_payload(probe, key, payload, "--scenes"),
                                                 scene_paths)
+        prefix_evidence.check(payload, scene_rows[name], inspect_payload(probe, key, payload, "--prefixes"))
         if paths is not None:
+            prefix_evidence.source_check(payload, scene_rows[name], scene_paths, source)
             matched, extras, repeats = layout_evidence.compare_triggers(payload, details[name], paths)
             trigger_count += matched
             extra_triggers.extend(extras)
@@ -430,14 +443,22 @@ def verify(root, probe, sources=None, traces=None, demo=None, teasers=False,
             "unexpected shot detail distribution")
     result = {"edition": pin["id"], "root_exe_sha256": exe_hash, "headers": counts,
               "scene_layout": scene_evidence.totals(scene_rows),
+              "scene_prefixes": prefix_evidence.summary(scene_rows),
               "shot_details": summary,
               "level_layout": layout_evidence.summary(all_shots),
               "standalone_layout": layout_evidence.summary(details[""]),
               "standalone_shots": startup,
               "source_check": source is not None, "path_repairs": repairs, "levels": levels}
+    prefixes = result["scene_prefixes"]
+    require((prefixes["bytes"], prefixes["members"], prefixes["commands_including_abort"],
+             prefixes["nested_calls"]) == (3024285, 312, 15074, 10321),
+            "scene prefix distribution differs")
     require(result["scene_layout"] == {"scenes": 91, "payload_bytes": 42700, "records":
             {"SceneTransform": 171, "Light": 27, "LightCon": 557}}, "scene distribution differs")
     if source is not None:
+        result["source_objects"] = {"placements": prefixes["members"],
+                                    "additional_path_repair": list(prefix_evidence.WEAPON_ALIAS),
+                                    "replaced_placement": [152, "GUARD04", 31, 32]}
         require(trigger_count == 1619 and extra_triggers == [[1236, 43, "PICTURE1231"]]
                 and repeated_points == [[1211, 149, 0], [1211, 160, 0]],
                 "unexpected trigger correspondence")
@@ -455,10 +476,11 @@ def verify(root, probe, sources=None, traces=None, demo=None, teasers=False,
                   ["newyork", "gallery", "frales", "undergnd", "temple"]]
         result["runtime"] = [
             compare_trace(path.read_text(encoding="utf-8"), pin["id"], expected_events, route, startup,
-                          details, require_fields, copy_mode, require_ranges, scene_rows, require_scenes)
+                          details, require_fields, copy_mode, require_ranges, scene_rows,
+                          require_scenes, require_prefixes)
             for path, route in zip(traces, routes, strict=True)
         ]
-        require(len({(bool(r["verified_ranges"]), bool(r["scene_returns"]))
+        require(len({(bool(r["verified_ranges"]), bool(r["scene_returns"]), bool(r["prefix_ranges"]))
                      for r in result["runtime"]}) == 1,
                 "inconsistent range coverage across routes")
     return result
@@ -477,13 +499,16 @@ def main():
     ap.add_argument("--require-ranges", action="store_true", help="require complete nested reader traces")
     ap.add_argument("--require-scenes", action="store_true",
                     help="require scene returns and all nested shot and scene traces")
+    ap.add_argument("--require-prefixes", action="store_true",
+                    help="also require all nested reads before the scene entry lists")
     ap.add_argument("--copy-mode", choices=("shadow", "native"),
                     help="require complete shot fields and a clean buffered read summary")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args()
     try:
         report = verify(args.root, args.probe, args.sources, args.traces, args.demo, args.teasers,
-                        args.require_fields, args.copy_mode, args.require_ranges, args.require_scenes)
+                        args.require_fields, args.copy_mode, args.require_ranges, args.require_scenes,
+                        args.require_prefixes)
     except (OSError, ValueError, KeyError, zipfile.BadZipFile, subprocess.SubprocessError) as exc:
         print(f"Verification failed: {exc}", file=sys.stderr)
         return 1
@@ -513,10 +538,17 @@ def main():
         if returns:
             nested = sum(p["scene_ranges"] for p in report["runtime"])
             print(f"Matched {returns} scene returns and {nested:,} scene entry and light reads.")
+        prefixes = sum(p["prefix_ranges"] for p in report["runtime"])
+        if prefixes:
+            print(f"Matched {prefixes:,} nested scene prefix reads.")
         for part in report["runtime"]:
+            print("Observed agent file loads", part["agent_reads"])
             if part["buffer_copy"]:
                 copy = part["buffer_copy"]
                 print(f"Buffered read ({copy['mode']}): {copy['calls']:,} calls, {copy['bytes']:,} bytes.")
+    prefix = report["scene_prefixes"]
+    print(f"Walked {prefix['bytes']:,} bytes before scene entry lists and "
+          f"{prefix['members']} top-level objects.")
     layout = report["level_layout"]
     print(f"Walked {layout['shots']} level shots including {layout['records']['Script']:,} scripts "
           f"and {layout['records']['Command']:,} command records.")

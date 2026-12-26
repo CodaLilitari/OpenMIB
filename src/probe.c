@@ -118,6 +118,42 @@ static const char *scenes(const uint8_t *p, size_t n, const om_index *idx) {
     return NULL;
 }
 
+/* Independently reach the entry list from the scene ID. Use the first shot
+   as the upper bound. Do not derive a size from the expected answer. */
+static const char *prefixes(const uint8_t *p, size_t n, const om_index *idx) {
+    if (!idx->scene_count) return "no scene data";
+    om_scene_prefix rows[OM_MAX_SCENES];
+    for (size_t i = 0; i < idx->scene_count; ++i) {
+        const om_scene *s = &idx->scenes[i];
+        size_t first = idx->shots[s->first_shot].offset;
+        const char *err = om_walk_scene_prefix(p, n, s->offset + 5, first, &rows[i], NULL, NULL);
+        om_scene_layout check = {0};
+        if (!err) err = om_walk_scene(p, n, idx, i, &check, NULL, NULL);
+        if (!err && rows[i].end != check.entry_list) err = "scene prefix end differs";
+        if (err) {
+            fprintf(stderr, "scene %" PRIu32 ": ", s->id);
+            return err;
+        }
+    }
+    printf("[");
+    for (size_t i = 0; i < idx->scene_count; ++i) {
+        const om_scene *s = &idx->scenes[i];
+        const om_scene_prefix *r = &rows[i];
+        printf("%s{\"id\":%" PRIu32 ",\"start\":%zu,\"enter\":%zu,\"leave\":%zu,"
+               "\"population\":%zu,\"count\":%zu,\"commands\":%zu,\"end\":%zu,\"ranges\":[",
+               i ? "," : "", s->id, s->offset + 5, r->enter, r->leave,
+               r->population, r->count, r->commands, r->end);
+        int comma = 0;
+        om_scene_prefix again;
+        const char *err = om_walk_scene_prefix(p, n, s->offset + 5, r->end, &again,
+                                               print_range, &comma);
+        if (err) return err;
+        printf("]}");
+    }
+    puts("]");
+    return NULL;
+}
+
 static const char *bitmaps(const uint8_t *p, size_t n) {
     if (n < 6 || n > 2 * OM_MAX_FILE) return "invalid bitmap stream";
     size_t m = read32(p + 2);
@@ -138,9 +174,10 @@ static const char *bitmaps(const uint8_t *p, size_t n) {
 int main(int argc, char **argv) {
     int layout = argc >= 2 && !strcmp(argv[1], "--layout");
     int scene = argc >= 2 && !strcmp(argv[1], "--scenes");
-    int detail = scene || layout || (argc >= 2 && !strcmp(argv[1], "--details"));
+    int prefix = argc >= 2 && !strcmp(argv[1], "--prefixes");
+    int detail = prefix || scene || layout || (argc >= 2 && !strcmp(argv[1], "--details"));
     if (argc > 2 + detail) {
-        fprintf(stderr, "Usage: openmib-probe [--details|--layout|--scenes] [path] or --bitmaps (binary stdin)\n");
+        fprintf(stderr, "Usage: openmib-probe [--details|--layout|--scenes|--prefixes] [path] or --bitmaps (binary stdin)\n");
         return 2;
     }
     int compare = argc == 2 && !strcmp(argv[1], "--bitmaps");
@@ -158,7 +195,8 @@ int main(int argc, char **argv) {
     om_index idx;
     const char *error = failed ? "read failed" :
         compare ? bitmaps(buffer, n) : om_read_index(buffer, n, &idx);
-    if (!error && scene) error = scenes(buffer, n, &idx);
+    if (!error && prefix) error = prefixes(buffer, n, &idx);
+    else if (!error && scene) error = scenes(buffer, n, &idx);
     else if (!error && detail) error = details(buffer, n, &idx, layout);
     free(buffer);
     if (error) { fprintf(stderr, "%s\n", error); return 1; }

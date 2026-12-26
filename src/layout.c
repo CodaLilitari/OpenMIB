@@ -1,85 +1,7 @@
 /* Read-only framing of the observed PC Shot records. Offsets and sizes are
    byte counts. See docs/shot-layout.md for evidence and limits. */
 #include "shot_internal.h"
-#include "le.h"
-
-typedef struct {
-    om_stream s;
-    om_visit_range visit;
-    void *context;
-} walker;
-
-static int skip(walker *w, size_t n) {
-    if (n > w->s.length - w->s.position) return 0;
-    w->s.position += n;
-    return 1;
-}
-
-static int tag(walker *w, unsigned value) {
-    uint8_t got;
-    return om_read_bytes(&w->s, &got, 1) && got == value;
-}
-
-static int word(walker *w, uint32_t *v) {
-    uint8_t bytes[4];
-    if (!om_read_bytes(&w->s, bytes, 4)) return 0;
-    *v = read32(bytes);
-    return 1;
-}
-
-/* Reject impossible counts before looping. Never multiply by an input count. */
-static int count(walker *w, uint32_t *v, size_t least) {
-    return word(w, v) && *v <= (w->s.length - w->s.position) / least;
-}
-
-static void finish(walker *w, const char *kind, size_t start) {
-    if (w->visit) w->visit(w->context, kind, start, w->s.position);
-}
-
-static int expression(walker *w, unsigned depth) {
-    uint32_t kind;
-    if (depth >= 32 || !word(w, &kind)) return 0;
-    switch (kind) {
-    case 1: return skip(w, 4);
-    case 2: case 5: return skip(w, 33);
-    case 3:
-        if (!word(w, &kind) || kind != 12) return 0;
-        break;
-    case 12: case 16: case 17: case 18: case 19: case 20: case 21:
-    case 22: case 23: case 25: case 27: case 28: case 29: case 32:
-        break;
-    default: return 0;
-    }
-    return expression(w, depth + 1) && expression(w, depth + 1);
-}
-
-static int command(walker *w) {
-    uint32_t op;
-    if (!word(w, &op)) return 0;
-    switch (op) {
-    case 2: case 7: case 8: case 37: return expression(w, 0);
-    case 3: case 4: case 5: case 6: case 9: case 10: return 1;
-    case 12: return skip(w, 81);
-    case 13: return skip(w, 34);
-    case 29: return skip(w, 272);
-    case 30: return skip(w, 16) && expression(w, 0);
-    case 36: return skip(w, 256);
-    default: return 0;
-    }
-}
-
-static int script(walker *w) {
-    size_t start = w->s.position;
-    uint32_t marker, n;
-    if (!skip(w, 32) || !word(w, &marker) || marker != 1 || !count(w, &n, 4)) return 0;
-    for (uint32_t i = 0; i < n; ++i) {
-        size_t a = w->s.position;
-        if (!command(w)) return 0;
-        finish(w, "Command", a);
-    }
-    finish(w, "Script", start);
-    return 1;
-}
+#include "walk.h"
 
 static int triggers(walker *w) {
     uint32_t n;
@@ -90,7 +12,7 @@ static int triggers(walker *w) {
         uint32_t m;
         if (!skip(w, 136) || !count(w, &m, 88)) return 0;
         for (uint32_t j = 0; j < m; ++j)
-            if (!skip(w, 48) || !script(w)) return 0;
+            if (!skip(w, 48) || !om_script(w)) return 0;
         if (!skip(w, 12)) return 0;
         finish(w, "Trigger", a);
     }
@@ -106,7 +28,7 @@ static int animation(walker *w) {
         size_t a = w->s.position;
         uint8_t has_script;
         if (!skip(w, 37) || !om_read_bytes(&w->s, &has_script, 1) || has_script > 1 ||
-            (has_script && !script(w)) || !skip(w, 2)) return 0;
+            (has_script && !om_script(w)) || !skip(w, 2)) return 0;
         finish(w, "Frame2D", a);
     }
     if (!skip(w, 5)) return 0;
@@ -175,10 +97,10 @@ const char *om_walk_shot(const uint8_t *data, size_t length, size_t id_offset,
     if (!out) return "missing shot layout output";
     const char *err = om_shot_prefix(data, length, id_offset, limit, &r.fields);
     if (err) return err;
-    walker w = {{data, limit, r.fields.prefix_end}, visit, context};
-    if (!script(&w)) return "unsupported entry script";
+    walker w = {{data, limit, r.fields.prefix_end}, visit, context, 0, 0};
+    if (!om_script(&w)) return "unsupported entry script";
     r.exit_start = w.s.position;
-    if (!script(&w)) return "unsupported exit script";
+    if (!om_script(&w)) return "unsupported exit script";
     r.trigger_start = w.s.position;
     if (!triggers(&w)) return "unsupported trigger list";
     for (size_t i = 0; i < 2; ++i) {

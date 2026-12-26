@@ -65,13 +65,26 @@ const char *om_walk_shot(const uint8_t *data, size_t length, size_t id_offset,
                          size_t limit, om_shot_layout *out, om_visit_range visit, void *context);
 
 typedef struct {
+    size_t enter, leave;          /* Offsets of two optional script tags */
+    size_t population, count;     /* Count word and number of outer objects */
+    size_t commands, end;         /* Includes abort clauses. End precedes entry list. */
+} om_scene_prefix;
+
+/* Begin just after the scene ID. Advance by the serialized counts alone.
+   Caller checks end against the separate entry-list measurement. As with
+   om_walk_shot, discard any visitor output if this walk fails. */
+const char *om_walk_scene_prefix(const uint8_t *data, size_t length, size_t start,
+                                 size_t limit, om_scene_prefix *out,
+                                 om_visit_range visit, void *context);
+
+typedef struct {
     size_t entry_list, entry_count, shots_end, light_list, light_count, end;
     uint32_t initial; /* Starting shot on its parent scene, zero elsewhere */
 } om_scene_layout;
 
 /* Use the level index from these bytes. Check the counted series immediately
-   before and after the shots, including each shot boundary. The earlier scene
-   payload is opaque. The same visitor and output rules as om_walk_shot apply. */
+   before and after the shots, including each shot boundary. For the preceding
+   payload use om_walk_scene_prefix. The same visitor and output rules as om_walk_shot apply. */
 const char *om_walk_scene(const uint8_t *data, size_t length, const om_index *index,
                           size_t ordinal, om_scene_layout *out, om_visit_range visit, void *context);
 

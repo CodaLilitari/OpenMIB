@@ -24,7 +24,35 @@ static void check_range(void *ctx, const char *name, size_t a, size_t b) {
     }
 }
 
+static int check_prefix(void) {
+    /* Start one byte in. This synthetic actor has neither inventory nor
+       animations and still contains the complete fixed object body. */
+    enum { BASE = 29, END = BASE + 4848 };
+    uint8_t data[END + 10] = {0};
+    data[5] = 3;
+    data[24] = 1;
+    data[28] = 3;
+    data[BASE + 4622] = 0x14;
+    om_scene_prefix out;
+    unsigned char original[sizeof out];
+    memset(&out, 0xa5, sizeof out);
+    memcpy(original, &out, sizeof out);
+    CHECK(om_walk_scene_prefix(NULL, 1, 0, 1, &out, NULL, NULL));
+    CHECK(om_walk_scene_prefix(data, sizeof data, 1, END, NULL, NULL, NULL));
+    CHECK(om_walk_scene_prefix(data, sizeof data, SIZE_MAX, END, &out, NULL, NULL));
+    CHECK(om_walk_scene_prefix(data, sizeof data, 1, SIZE_MAX, &out, NULL, NULL));
+    CHECK(om_walk_scene_prefix(data, SIZE_MAX, 1, END, &out, NULL, NULL));
+    for (size_t stop = 0; stop < END; ++stop) {
+        CHECK(om_walk_scene_prefix(data, sizeof data, 1, stop, &out, NULL, NULL));
+        CHECK(memcmp(original, &out, sizeof out) == 0);
+    }
+    CHECK(!om_walk_scene_prefix(data, sizeof data, 1, sizeof data, &out, NULL, NULL));
+    CHECK(out.count == 1 && out.population == 24 && out.commands == 0 && out.end == END);
+    return 0;
+}
+
 int main(void) {
+    CHECK(!check_prefix());
     /* A deliberately unaligned ID, one message and an empty exit. One
        top-level object and another inside the optional trailing brain. */
     uint8_t data[286] = {0};

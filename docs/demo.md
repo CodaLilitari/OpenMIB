@@ -44,6 +44,10 @@ Shot 1149 itself runs from its ID at 280282 to byte 281386, end excluded. It con
 
 Of the ten shared New York shots, **1102, 1103, 1111, 1131 and 1191** have identical bytes from ID to reader return in the demo and each retail edition. The other five differ despite the matching camera fields. The demo's 1091 entry script is empty. Retail adds a 53-byte command.
 
+## An actor in the same scene
+
+The [scene object reader](scene-objects.md) found a fourth actor in the demo's scene 114. Its 13,149-byte record starts at byte 251049. The actor name `NYGREY2`, angle, two copies of the position and shot ID 1141 agree with the definition and commented lines 24–25 of the Italian `114.scn`. Both retail versions omit the actor from that list. The eleven other top-level objects in the seven shared scenes have matching names and positions. The demo omits a shot field for NYTHUG8 where retail assigns 1142.
+
 ## A retained entry for scene 116
 
 The 558 bytes from the end of 1149 to the next scene tag contain two zero bytes and a counted list of eight lights. The same 558 bytes follow 1142 in retail. The [scene reader](scene-layout.md) checks all seven shared New York scenes. Both the entry-position lists and the light lists match byte for byte. That includes an entry in scene 114 for **scene 116**, which exists in the retail level and is missing from the demo. This record does not prove that the demo can reach 116.
@@ -139,7 +143,7 @@ python3 -B tools/verify.py --probe "$PROBE" --root "$IT" --sources "$IT" --demo 
 python3 -B tools/verify.py --probe "$PROBE" --root "$EN" --sources "$IT" --demo "$DEMO" --json
 ```
 
-Omit `--sources` to compare the compiled data alone. The verifier checks the level graph, teaser filename interval, data revisions, standalone IDs, the two DLLs and, when supplied, both trigger blocks, the source comment and the shot file. The JSON includes `demo.scene_layout` for the entry and light lists and `demo.branch` for the target changes, message offsets, identical bodies and options comparison. For the image comparison, include the twelfth input `DEMO1.BMP` in the demo folder or use the same installer. Keep the retail `Art/Common` tree intact. The verifier checks both file digests and sends the two BMPs to the C reader over standard input. It compares the full result to the [pinned table](../data/demo.json).
+Omit `--sources` to compare the compiled data alone. The verifier checks the level graph, teaser filename interval, data revisions, standalone IDs, the two DLLs and, when supplied, both trigger blocks, the source comment and the shot file. The JSON includes `demo.scene_prefixes` for objects, `demo.scene_layout` for the entry and light lists and `demo.branch` for the target changes, message offsets, identical bodies and options comparison. For the image comparison, include the twelfth input `DEMO1.BMP` in the demo folder or use the same installer. Keep the retail `Art/Common` tree intact. The verifier checks both file digests and sends the two BMPs to the C reader over standard input. It compares the full result to the [pinned table](../data/demo.json).
 
 ```sh
 python3 -B tools/verify.py --probe "$PROBE" --root "$IT" --demo "$DEMO" --teasers --json

@@ -125,10 +125,14 @@ def compare_demo(data, demo, retail_data, retail):
             "retail_lists_identical": True, "bytes_after_shot_1149": r["end"] - r["shots_end"]}
 
 
-def trace_lines(rows):
+def trace_lines(rows, prefixes=False):
     for row in rows.values():
         sid = row["id"]
         yield f"[openmib] scene id={sid} offset={row['tag'] + 1}"
+        if prefixes:
+            expect("prefix" in row, "scene prefix measurements required")
+            for kind, a, b in row["prefix"]["ranges"]:
+                yield f"[openmib] prefix-range id={sid} kind={kind} start={a} end={b}"
         for kind, a, b in row["ranges"][:len(row["entry_ids"])]:
             yield f"[openmib] scene-range id={sid} kind={kind} start={a} end={b}"
         for shot, start in row["shots"]:

@@ -78,10 +78,12 @@ static void check(int ok, const char *message) {
 #ifdef OM_RANGES
 /* Observe the cursor on both sides of each reader, including those nested
    inside a brain after the marker. Emit children before their containers. */
-static void range(const char *name, int scene, void (*read_part)(void)) {
+enum scope { IN_SHOT, IN_SCENE, IN_PREFIX, SHARED };
+static void range(const char *name, enum scope scope, void (*read_part)(void)) {
     const observation *r = active;
-    if (!r || (scene ? (r->shot || r->stage != 1)
-                     : (!r->shot || r->stage < 3 || r->stage > 14))) {
+    if (scope == SHARED) scope = r && !r->shot ? IN_PREFIX : IN_SHOT;
+    int shot = scope == IN_SHOT;
+    if (!r || r->shot != shot || (shot ? (r->stage < 3 || r->stage > 14) : r->stage != 1)) {
         read_part();
         return;
     }
@@ -90,7 +92,7 @@ static void range(const char *name, int scene, void (*read_part)(void)) {
     int saved = errno;
     int64_t end = id_offset(r->stream);
     fprintf(stderr, "[openmib] %srange id=%" PRIu32 " kind=%s start=%" PRId64 " end=%" PRId64 "\n",
-            scene ? "scene-" : "", r->id, name, start, end);
+            shot ? "" : scope == IN_PREFIX ? "prefix-" : "scene-", r->id, name, start, end);
     errno = saved;
 }
 
@@ -98,9 +100,30 @@ static void range(const char *name, int scene, void (*read_part)(void)) {
     extern void __real_##function(void);                                 \
     void __wrap_##function(void) { range(name, scene, __real_##function); }
 #define EXPAND_PART(function, name, scene) WRAP_PART(function, name, scene)
-#define PART(name) EXPAND_PART(OM_##name, #name, 0)
-#define SCENE_PART(name) EXPAND_PART(OM_##name, #name, 1)
+#define PART(name) EXPAND_PART(OM_##name, #name, IN_SHOT)
+#define SCENE_PART(name) EXPAND_PART(OM_##name, #name, IN_SCENE)
+#ifdef OM_PREFIXES
+#define PREFIX_PART(name) EXPAND_PART(OM_##name, #name, IN_PREFIX)
+PREFIX_PART(Anim)
+PREFIX_PART(Model)
+PREFIX_PART(Sound)
+PREFIX_PART(Health)
+PREFIX_PART(Ammo)
+PREFIX_PART(Weapon)
+PREFIX_PART(Item)
+PREFIX_PART(Element)
+PREFIX_PART(Actor)
+PREFIX_PART(ScrptObj)
+PREFIX_PART(Object)
+PREFIX_PART(Platform)
+PREFIX_PART(Creature)
+PREFIX_PART(Sprite2D)
+EXPAND_PART(OM_Script, "Script", SHARED)
+EXPAND_PART(OM_SoundStatic, "SoundStatic", SHARED)
+#else
 PART(Script)
+PART(SoundStatic)
+#endif
 PART(Trigger)
 PART(Object2D)
 PART(Cel2D)
@@ -108,7 +131,6 @@ PART(Anim2D)
 PART(Brain)
 PART(Control)
 PART(TextBox)
-PART(SoundStatic)
 SCENE_PART(SceneTransform)
 SCENE_PART(Light)
 SCENE_PART(LightCon)

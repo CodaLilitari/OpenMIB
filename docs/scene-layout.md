@@ -11,7 +11,7 @@ This is useful when comparing versions. The next scene tag is too late to use as
 "$PROBE" --scenes "$DEMO_FILES/NEWYORK.MIB"
 ```
 
-The [C11 reader](../src/scene.c) accepts the measured Level files. It uses the [existing index](format.md) to bound its work. All offsets are zero-based and ends are exclusive. The original scene prefix, which can contain actors and other variable data, is still opaque.
+The [C11 reader](../src/scene.c) accepts the measured Level files. It uses the [existing index](format.md) to bound its work. All offsets are zero-based and ends are exclusive. This pass skips the data before the entry list. The independent [scene prefix reader](scene-objects.md) walks that part forwards from the scene ID.
 
 1. Work back from the first shot tag. The preceding word counts shots. Require a unique preceding list consisting of a count and that many 21-byte entries. Each carries tag 0x2B and a 20-byte scene transform. The reader considers counts 1 through 128. The measured range was 1 through 6.
 2. Start at the first shot tag and [walk the records](shot-layout.md) in sequence. Every subsequent shot must start precisely where its predecessor returned, with the expected ID and parent. `shots_end` is the return position of the last shot.

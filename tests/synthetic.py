@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import verify
 import shot_evidence
 import layout_evidence
+import prefix_evidence
 import scene_evidence
 import cross_load
 import compare_replay
@@ -411,13 +412,31 @@ class Scenes(unittest.TestCase):
                              f"tail=0 after={r['after']} end={r['end']}")
         lines.append("[mib-host] Script completed after 3s")
 
-        def compare(records, require=True):
+        def compare(records, require=True, prefixes=False):
             return verify.compare_trace("\n".join(records), "retail-en-1.00", {"unit": verify.events(idx)},
                                         ["unit"], [], {"unit": shots}, require_ranges=True,
-                                        scene_rows={"unit": scenes}, require_scenes=require)
+                                        scene_rows={"unit": scenes}, require_scenes=require,
+                                        require_prefixes=prefixes)
 
         report = compare(lines)
         self.assertEqual((report["scene_ranges"], report["scene_returns"]), (8, 2))
+        augmented = []
+        for text in lines:
+            augmented.append(text)
+            if text.startswith("[openmib] scene id="):
+                sid = int(text.split("id=")[1].split()[0])
+                a = scenes[sid]["tag"] + 5
+                scenes[sid]["prefix"] = {"ranges": [["Script", a, a + 6]]}
+                augmented.append(f"[openmib] prefix-range id={sid} kind=Script start={a} end={a+6}")
+        self.assertEqual(compare(augmented, prefixes=True)["prefix_ranges"], 2)
+        with self.assertRaises(ValueError):
+            compare(lines, prefixes=True)
+        for j, text in enumerate(augmented):
+            if text.startswith("[openmib] prefix-range"):
+                with self.assertRaises(ValueError):
+                    compare(augmented[:j] + augmented[j+1:])
+                with self.assertRaises(ValueError):
+                    compare(augmented[:j] + [text] + augmented[j:])
         legacy = [s for s in lines if not s.startswith("[openmib] scene-")]
         self.assertEqual(compare(legacy, False)["scene_returns"], 0)
         with self.assertRaises(ValueError):
@@ -428,6 +447,104 @@ class Scenes(unittest.TestCase):
                     compare(lines[:j] + lines[j+1:])
                 with self.assertRaises(ValueError):
                     compare(lines[:j] + [rec] + lines[j:])
+
+
+class Prefixes(unittest.TestCase):
+    @staticmethod
+    def fixed(enter=b"\0"):
+        return words(0, 3) + bytes(13) + enter + b"\0"
+
+    @staticmethod
+    def sample(prefix, second=None):
+        a, b, c = Scenes().data().split(b"opaque")
+        return a + prefix + b + (prefix if second is None else second) + c
+
+    @staticmethod
+    def body(shot=None, scripts=words(0), anim=None):
+        obj = b"UNIT".ljust(196, b"\0")
+        obj += b"\0" if shot is None else b"\1" + words(shot)
+        obj += scripts + b"\0" + bytes(4415)
+        obj += words(0) if anim is None else words(1) + anim
+        return obj + b"\0\x14" + bytes(37)
+
+    def walk(self, data):
+        rows = verify.inspect_payload(PROBE, "unit", data, "--prefixes")
+        scenes = {r["id"]: r for r in verify.inspect_payload(PROBE, "unit", data, "--scenes")}
+        prefix_evidence.check(data, scenes, rows)
+        return [r["prefix"] for r in scenes.values()]
+
+    def test_actor_with_inventory_and_inline_script(self):
+        script = code(words(14, 1, 19, 0), words(11) + bytes(32))
+        scripts = words(1) + b"\x1b" + script + words(1, 1, 3, 8) + bytes(66)
+        anim = bytes(25) + b"\x1a" + code(words(18)) + bytes(19 + 17) + words(1) + bytes(12)
+        actor = self.body(4001, scripts, anim) + bytes(84)
+        item = self.body() + bytes(34)
+        weapon = item + bytes(54 + 50 + 36 + 14) + b"\x0f" + item
+        outer = actor + words(1) + b"\x04" + item + bytes(36) + words(1) + b"\x24" + weapon + bytes(96)
+        r, empty = self.walk(self.sample(self.fixed() + words(1) + b"\3" + outer,
+                                         self.fixed() + words(0)))
+        self.assertEqual(r["members"], [{"type": "Actor", "name": "UNIT", "shot": 4001,
+                                        "start": r["population"] + 5, "end": r["end"]}])
+        self.assertEqual(r["commands"], 4)
+        self.assertEqual([k for k, _, _ in r["ranges"] if k in ("Sound", "Ammo", "Actor", "Weapon")],
+                         ["Ammo", "Sound", "Sound", "Weapon", "Actor"])
+        self.assertEqual(empty["members"], [])
+
+    def test_script_forms_and_optional_shot(self):
+        var = words(1, 2)
+        expr = words(3, 9) + bytes(33) + var
+        script = code(words(20) + b"\x08" + 3 * var + bytes(24),
+                      words(20) + bytes(34) + var + bytes(28),
+                      words(21, 2) + b"\0" + expr, words(21, 8) + bytes(34),
+                      words(15) + 3 * var + bytes(16), words(17, 0) + var * 2 + bytes(8),
+                      words(25) + var * 3 + bytes(12), words(24) + var * 2,
+                      words(26) + var + bytes(4), words(27, 4) + bytes(34))
+        data = self.sample(self.fixed(b"\x1a" + script) + words(1) + b"\x17" + self.body() + bytes(84))
+        r, _ = self.walk(data)
+        self.assertEqual(r["commands"], 10)
+        self.assertIsNone(r["members"][0]["shot"])
+        self.assertEqual([v[0] for v in r["ranges"][-2:]], ["Creature", "Platform"])
+
+    def test_bad_second_prefix_leaves_no_output(self):
+        valid = self.fixed() + words(0)
+        for bad in [valid + b"\0", valid[:-1], b"\x01" + valid[1:], self.fixed(b"\x1a" + code(words(255))) + words(0),
+                    self.fixed() + words(1) + b"\x05" + bytes(5000),
+                    self.fixed() + words(1) + b"\3" + self.body() + bytes(84) + words(1) + b"\3" + bytes(4800),
+                    self.fixed() + words(1) + b"\x08" + self.body(anim=bytes(62) + words(2)) + bytes(84)]:
+            res = subprocess.run([PROBE, "--prefixes"], input=self.sample(valid, bad),
+                                 capture_output=True, timeout=5)
+            self.assertEqual((res.returncode, res.stdout), (1, b""))
+
+    def test_duplicate_placement_uses_last_coordinates(self):
+        rows = [(30, ["sobject", "unit.dat"]), (31, "set sobject guard04 1522 1 2 3 92 0".split()),
+                (32, "set sobject guard04 1522 4 5 6 92 1".split())]
+        last = prefix_evidence.placements(rows, 152)
+        with self.assertRaises(ValueError):
+            prefix_evidence.placements(rows, 151)
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "unit.dat"
+            p.write_bytes(b"object 22 guard04\n")
+            obj = {"type": "Actor", "name": "GUARD04", "start": 0}
+            raw = struct.pack("<32si6f", b"GUARD04", 92, 4, 5, 6, 4, 5, 6) + bytes(136) + b"\1" + words(1522)
+            prefix_evidence.verify_text(raw, 152, [obj], last, {"unit.dat": p})
+            with self.assertRaises(ValueError):
+                prefix_evidence.verify_text(raw, 152, [obj], prefix_evidence.placements(rows[:2], 152),
+                                            {"unit.dat": p})
+
+    def test_prefix_trace_requires_exact_order(self):
+        raw = self.sample(self.fixed(b"\x1a" + code()) + words(0))
+        idx = json.loads(run(raw).stdout)
+        shots = verify.inspect_shots(PROBE, "level", raw, idx)
+        scenes = scene_evidence.check(raw, idx, shots,
+                                      verify.inspect_payload(PROBE, "level", raw, "--scenes"))
+        prefix_evidence.check(raw, scenes, verify.inspect_payload(PROBE, "level", raw, "--prefixes"))
+        messages = list(scene_evidence.trace_lines(scenes, True))
+        prefixes = [s for s in messages if s.startswith("[openmib] prefix-range")]
+        self.assertEqual(len(prefixes), 2)
+        self.assertEqual(list(scene_evidence.trace_lines(scenes)),
+                         [s for s in messages if s not in prefixes])
+        self.assertTrue(messages[1].startswith("[openmib] prefix-range id=400 kind=Script "))
+        self.assertTrue(messages[2].startswith("[openmib] scene-range id=400 kind=SceneTransform "))
 
 
 class Installer(unittest.TestCase):
