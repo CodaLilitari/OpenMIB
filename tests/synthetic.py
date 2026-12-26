@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import verify
@@ -37,10 +38,31 @@ def run(raw):
 
 class Native(unittest.TestCase):
     def test_all_nonlevel_headers(self):
-        for kind in ("Game Manager", "Player", "Shot", "Weapon", "Item"):
+        for kind in ("Game Manager", "Player", "Weapon", "Item"):
             result = run(header(kind) + b"X")
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(json.loads(result.stdout), {"kind": kind})
+            self.assertEqual(json.loads(result.stdout), {"kind": kind, "version": "1.00.37"})
+
+    def test_demo_versions(self):
+        def older(data, patch):
+            banner = data[:127].replace(b"in Black v1.00.37", f"In Black v1.00.{patch}".encode())
+            return banner + bytes([patch]) + data[128:]
+        demo = older(level(), 26)
+        result = json.loads(run(demo).stdout)
+        self.assertEqual(result["version"], "1.00.26")
+        self.assertEqual(result["start"], 4002)
+        player = older(header("Player") + b"x", 22)
+        self.assertEqual(json.loads(run(player).stdout)["version"], "1.00.22")
+        for invalid in (older(level(), 22), older(header("Item") + b"x", 26),
+                        demo.replace(b"In Black", b"in Black"), demo[:127] + b"\x25" + demo[128:]):
+            self.reject(invalid)
+
+    def test_standalone_id(self):
+        data = header("Shot") + struct.pack("<I", 0x12345678)
+        self.assertEqual(json.loads(run(data).stdout),
+                         {"kind": "Shot", "version": "1.00.37", "id": 0x12345678, "offset": 128})
+        for n in range(1, 5):
+            self.reject(data[:-n])
 
     def test_two_scene_level(self):
         result = run(level())
@@ -50,7 +72,9 @@ class Native(unittest.TestCase):
         self.assertEqual(idx["scenes"][0]["offset"], 77144)
         self.assertEqual(verify.structure(idx),
                          {"start": 4002, "scenes": [[400, [4001, 4002]], [402, [4021]]]})
-        self.assertEqual(verify.events(idx), "SssSs")
+        self.assertEqual(verify.events(idx), [
+            ("scene", 400, 77145), ("shot", 4001, 77160), ("shot", 4002, 77173),
+            ("scene", 402, 77186), ("shot", 4021, 77195)])
 
     def reject(self, data):
         result = run(data)
@@ -106,20 +130,49 @@ class Reference(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "unrecognized root"):
                 verify.verify(root, PROBE)
 
+    def test_selective_demo_read(self):
+        sample = b"synthetic"
+        pins = {"UNIT": {"size": len(sample), "sha256": verify.digest(sample)}}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            package = root / "test.zip"
+            with zipfile.ZipFile(package, "w") as archive:
+                archive.writestr("unit", sample)
+                archive.writestr("unused", b"ignored")
+            self.assertEqual(verify.demo_members(package, pins), {"UNIT": sample})
+            self.assertFalse((root / "unused").exists())
+            with zipfile.ZipFile(package, "a") as archive:
+                archive.writestr("UNIT", sample)
+            with self.assertRaisesRegex(ValueError, "ambiguous"):
+                verify.demo_members(package, pins)
+            (root / "unit").write_bytes(sample)
+            self.assertEqual(verify.demo_members(root, pins), {"UNIT": sample})
+            (root / "unit").write_bytes(sample[::-1])
+            with self.assertRaisesRegex(ValueError, "wrong demo hash"):
+                verify.demo_members(root, pins)
+
     def test_trace_guards(self):
+        startup = [("shot", i, 128) for i in (81, 82, 83)]
+        expected = {"unit": [("scene", 400, 77145), ("shot", 4001, 77160), ("shot", 4002, 77173)]}
         log = "\n".join([
             "[mib-host] Bound IATs: dispatch=8941",
             r"[mib-host] Booting C:\MiB.exe (0x00445390)",
-            *["[openmib] shot"] * 3, "[script] +1.00s click (140, 82)",
-            r'[io] READ  "C:\DATA\UNIT.MiB"', "[openmib] scene", "[openmib] shot",
+            *(f"[openmib] shot id={i} offset=128" for _, i, _ in startup),
+            "[script] +1.00s click (140, 82)", r'[io] READ  "C:\DATA\UNIT.MiB"',
+            "[openmib] scene id=400 offset=77145", "[openmib] shot id=4001 offset=77160",
+            "[openmib] shot id=4002 offset=77173",
             "[mib-host] Script completed after 3s"
         ])
         def compare(text):
-            return verify.compare_trace(text, "retail-en-1.00", {"unit": "Ss"}, ["unit"])
-        self.assertEqual(compare(log)["level_reader_calls"], 2)
+            return verify.compare_trace(text, "retail-en-1.00", expected, ["unit"], startup)
+        self.assertEqual(compare(log)["level_reader_calls"], 3)
         for broken in (log.replace("Script completed", "Watchdog timeout"),
                        log.replace("click", "move"), log.replace("8941", "8948"),
                        log.replace("[openmib] scene", "[openmib] shot"),
+                       log.replace("id=4001", "id=4002"), log.replace("77160", "77159"),
+                       log.replace("77160", "-1"), log.replace("id=82", "id=81"),
+                       log.replace(" id=4001 offset=77160", ""),
+                       log.replace("4001", "swap").replace("4002", "4001").replace("swap", "4002"),
                        log.replace("UNIT.MiB", "WRONG.MiB"), log + "\n[openmib] shot"):
             with self.assertRaises(ValueError):
                 compare(broken)

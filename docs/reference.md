@@ -27,6 +27,7 @@ case "$edition" in
 esac
 gcc -std=c11 -D"$flag" "$OM/tools/trace.c" "$OBJ"/{hle_,gen_,runtime_}*.o \
   -Wl,--wrap=sub_"$scene" -Wl,--wrap=sub_00405D60 \
+  -Wl,--wrap=sub_004114E0 -Wl,--wrap=read \
   -Wl,--wrap=hle_gdi_surface_dc -Wl,--wrap=hle_gdi_release_dc \
   -Wl,--wrap=hle_gdi_make_dib -Wl,--wrap=hle_dd_frame \
   $(pkg-config --libs sdl2 SDL2_ttf libavcodec libavformat libavutil libswscale libswresample) \
@@ -41,6 +42,10 @@ python3 -B "$OM/tools/verify.py" --root "$GAME" --probe "$PROBE" \
   --traces "$out/part1.trace" "$out/part2.trace"
 ```
 
-The linker wrappers log only a call kind and immediately delegate to the original function. The test requires a matching dispatch count and entry point, the click to start, three initial shot reads per run, the expected ordered level reads, exact reader sequences and a normal script stop. The first route yielded 145 entries after startup. The second yielded 170. Each includes 12 scene and 19 shot entries for New York. The observed number of level-reader entries is therefore 91 + 193 + 31 = 315 per edition.
+The wrappers let the real readers run. When the same receiver enters `Numbered_Read` at `0x004114E0`, the observer reads the stream pointer at ESP + 4. The buffer descriptor at stream + 0x12C gives its base and cursor. The latest matching POSIX read gives the file position immediately after the fill and the actual byte count. Subtracting that count and adding the cursor displacement gives the ID position before consumption. The observer records the assigned ID at receiver + 0x10 immediately after the numbered read, before any nested shot. A missing fill produces a failing observation.
 
-This comparison would detect a missing reader invocation or a different grouping of shots into scenes. It cannot detect a swap of two shots within a group or prove any memory, drawing, timing or sound behavior. The separate script comparison checks the ordered IDs. A future per-call test would have to capture values and effects, too.
+For example, New York's first scene ID 109 was read at byte 101239 and its first shot ID 1091 at byte 101486. Each is one byte past the tag reported by the C level index. Standalone shots 9000, 9800 and 9805 have no tag and their IDs begin at byte 128.
+
+The test requires a matching dispatch count and entry point, the click to start, three initial shot reads per run, the expected ordered level reads, exact reader sequences and a normal script stop. The first route yielded 145 entries after startup. The second yielded 170. Each includes 12 scene and 19 shot entries for New York. The observed number of level-reader entries is therefore 91 + 193 + 31 = 315 per edition.
+
+The verifier rejects missing values, swapped shots, wrong IDs, off-by-one offsets, old order-only logs and watchdog exits. The original analysis used two scripts from the pinned revision. These results cover the observed ID assignments and positions. Remaining fields, rendering, timing, sound and the full effects of either reader remain unverified. The observer assumes the little-endian Linux reference and these two pinned object layouts.

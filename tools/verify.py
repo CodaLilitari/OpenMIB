@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import zipfile
 
 MANIFEST = Path(__file__).resolve().parents[1] / "data" / "editions.json"
 SCRIPT_TYPES = {".lvl", ".scn", ".sht", ".dat", ".ply", ".wpn", ".itm"}
@@ -111,10 +112,15 @@ def structure(index):
 
 
 def events(idx):
-    return "".join("S" + "s" * len(group["shots"]) for group in idx["scenes"])
+    # The probe gives tag offsets for embedded records. The ID starts one byte later.
+    records = []
+    for group in idx["scenes"]:
+        records.append(("scene", group["id"], group["offset"] + 1))
+        records.extend(("shot", shot["id"], shot["offset"] + 1) for shot in group["shots"])
+    return records
 
 
-def compare_trace(log, edition, expected, route):
+def compare_trace(log, edition, expected, route, startup):
     dispatch, entry = {"retail-en-1.00": (8941, "00445390"),
                        "retail-it-1.00": (8948, "00445480")}[edition]
     require(log.count("[mib-host] Script completed after") == 1 and
@@ -131,23 +137,111 @@ def compare_trace(log, edition, expected, route):
         match = re.match(r'^\[io\] READ\s+"C:\\DATA\\(\w+)\.mib"$', line, re.I)
         if match:
             if not observed:
-                require(current == ["s"] * 3, "unexpected startup shot reads")
+                require(current == startup, "unexpected startup shot IDs or positions")
             current = []
             observed.append((match[1].lower(), current))
-        elif line.startswith("[openmib] "):
-            current.append({"[openmib] scene": "S", "[openmib] shot": "s"}[line])
+        elif line.startswith("[openmib]"):
+            event = re.fullmatch(r"\[openmib\] (scene|shot) id=(\d+) offset=(\d+)", line)
+            require(event, f"missing reader value or invalid position: {line}")
+            current.append((event[1], int(event[2]), int(event[3])))
     require([k for k, _ in observed] == route, "wrong or incomplete level order")
-    for key, calls in observed:
-        actual = "".join(calls)
+    for key, actual in observed:
         if actual != expected[key]:
             pos = next((i for i, (a, b) in enumerate(zip(actual, expected[key])) if a != b),
                        min(len(actual), len(expected[key])))
-            raise ValueError(f"{key}: first reader call mismatch at {pos + 1}")
+            raise ValueError(f"{key}: reader call {pos + 1} expected {expected[key][pos:pos+1]}, "
+                             f"observed {actual[pos:pos+1]}")
     return {"route": route, "level_reader_calls": sum(len(c) for _, c in observed),
-            "pre_level_shot_calls": 3, "trace_sha256": digest(log.encode())}
+            "pre_level_shot_calls": len(startup), "ids_and_offsets": True,
+            "trace_sha256": digest(log.encode())}
 
 
-def verify(root, probe, sources=None, traces=None):
+def inspect_payload(probe, key, payload):
+    result = subprocess.run([str(probe.resolve())], input=payload, capture_output=True,
+                            timeout=10, check=False)
+    require(result.returncode == 0, f"{key}: {result.stderr.decode(errors='replace')}")
+    return json.loads(result.stdout)
+
+
+def demo_members(path, pins):
+    """Read only named inputs. Never execute an installer or extract archive paths."""
+    members = {}
+    if path.is_dir():
+        candidates = {}
+        for child in path.iterdir():
+            if child.name.upper() in pins and child.is_file():
+                bind(candidates, child.name, child)
+        for name, pin in pins.items():
+            match = candidates.get(name.lower())
+            require(match and match.stat().st_size == pin["size"], f"missing or wrong size: {name}")
+            members[name] = match.read_bytes()
+    else:
+        with zipfile.ZipFile(path) as package:
+            candidates = {}
+            for info in package.infolist():
+                if info.filename.upper() in pins:
+                    bind(candidates, info.filename, info)
+            for name, pin in pins.items():
+                match = candidates.get(name.lower())
+                require(match and match.file_size == pin["size"], f"missing or wrong size: {name}")
+                members[name] = package.read(match)
+    for name, content in members.items():
+        require(digest(content) == pins[name]["sha256"], f"wrong demo hash for {name}")
+    return members
+
+
+def compare_demo(path, probe, retail, retail_payload, retail_pin, sources):
+    pin = json.loads(MANIFEST.with_name("demo.json").read_text(encoding="utf-8"))
+    files = demo_members(path, pin["members"])
+    for name in ("RWL21.DLL", "RWDL8D21.DLL"):
+        require(digest(files[name]) == retail_pin["files"][name.lower()], f"different {name}")
+    indexes = {}
+    for name, payload in files.items():
+        if not name.endswith((".BIN", ".MIB")):
+            continue
+        idx = inspect_payload(probe, name, payload)
+        version = "1.00.22" if name == "AGENTJNY.BIN" else "1.00.26"
+        require(idx["version"] == version, f"unexpected demo version for {name}")
+        if idx["kind"] == "Shot":
+            require(idx["id"] == int(Path(name).stem) and idx["offset"] == 128,
+                    f"wrong demo startup record for {name}")
+        indexes[name] = idx
+    ny = indexes["NEWYORK.MIB"]
+    demo = events(ny)
+    require(ny["level"] == retail["level"] == "NEWYORK" and
+            ny["start"] == retail["start"] == 1091, "unexpected New York start")
+    require([i for kind, i, _ in demo if kind == "scene"] == [109, 110, 111, 112, 113, 114, 119],
+            "unexpected demo scenes")
+    shots = [i for kind, i, _ in demo if kind == "shot"]
+    require(shots == [1091, 1101, 1102, 1103, 1111, 1112, 1121, 1131, 1141, 1149, 1191],
+            "unexpected demo shots")
+    other = [i for kind, i, _ in events(retail) if kind == "shot"]
+    require([i for i in shots if i in other] == [i for i in other if i in shots],
+            "shared shots out of order")
+    index = demo.index(("shot", 1149, 280282))
+    require(demo[index + 1] == ("scene", 119, 281945), "unexpected next scene")
+    # The interval is bounded by tags. It does not establish a record length.
+    raw = files["NEWYORK.MIB"].lower()
+    refs = {key: raw.find(key.encode(), demo[index][2], demo[index + 1][2] - 1)
+            for key in ("gigawatt.avi", "demo1.bmp")}
+    require(min(refs.values()) >= 0 and b"demo1.bmp" not in retail_payload.lower(),
+            "teaser references differ")
+    if sources:
+        scene = sources["data/newyork/114.scn"].read_text(encoding="latin1")
+        shot = sources["data/newyork/1149.sht"]
+        require(re.search(r"(?im)^\s*#\s*shot\s+data[\\/]newyork[\\/]1149\.sht\b", scene)
+                and scalar(shot, "shot") == 1149
+                and any("demo1.bmp" in line.partition("#")[0].lower()
+                        for line in shot.read_text(encoding="latin1").splitlines()),
+                "missing Italian teaser evidence")
+    return {"id": pin["id"], "headers": {k: v["version"] for k, v in indexes.items()},
+            "start": ny["start"], "scenes": len(ny["scenes"]), "shots": len(shots),
+            "demo_only": sorted(set(shots) - set(other)), "retail_only": sorted(set(other) - set(shots)),
+            "shared_shots": len(set(shots) & set(other)), "teaser_references": refs,
+            "italian_source_checked": bool(sources)}
+
+
+def verify(root, probe, sources=None, traces=None, demo=None):
     pins = json.loads(MANIFEST.read_text(encoding="utf-8"))
     files = read_tree(root)
     exe_hash = digest(files["mib.exe"].read_bytes())
@@ -163,22 +257,28 @@ def verify(root, probe, sources=None, traces=None):
     repairs = []
     levels = {}
     expected_events = {}
+    startup = []
     counts = {}
     for key, expected in sorted(pin["files"].items()):
         payload = files[key].read_bytes()
         require(digest(payload) == expected, f"{pin['id']}: wrong hash for {key}")
         if not key.endswith((".mib", ".bin")):
             continue
-        result = subprocess.run([str(probe.resolve())], input=payload, capture_output=True,
-                                timeout=10, check=False)
-        require(result.returncode == 0, f"{key}: {result.stderr.decode(errors='replace')}")
-        idx = json.loads(result.stdout)
+        idx = inspect_payload(probe, key, payload)
+        # Version is checked separately so the original level-index pins remain stable.
+        require(idx.pop("version") == "1.00.37", f"unexpected retail version in {key}")
         kind = idx["kind"]
         counts[kind] = counts.get(kind, 0) + 1
         require((kind == "Level") == key.endswith(".mib"), f"wrong type for {key}")
+        if kind == "Shot":
+            require(str(idx["id"]) == Path(key).stem and idx["offset"] == 128,
+                    f"wrong standalone shot in {key}")
+            startup.append(("shot", idx["id"], idx["offset"]))
         if kind != "Level":
             continue
         name = Path(key).stem
+        if name == "newyork":
+            newyork = idx, payload
         require(idx["level"] == name.upper(), f"wrong level name in {key}")
         graph = structure(idx)
         expected_events[name] = events(idx)
@@ -195,12 +295,15 @@ def verify(root, probe, sources=None, traces=None):
                        "Player": 5, "Weapon": 10}, f"unexpected headers {counts}")
     require(levels == pin["levels"], "index differs from verified reference")
     result = {"edition": pin["id"], "root_exe_sha256": exe_hash, "headers": counts,
+              "standalone_shots": startup,
               "source_check": source is not None, "path_repairs": repairs, "levels": levels}
+    if demo:
+        result["demo"] = compare_demo(demo, probe, *newyork, pin, source)
     if traces:
         routes = [["newyork", "hq", "arctic", "amazon"],
                   ["newyork", "gallery", "frales", "undergnd", "temple"]]
         result["runtime"] = [
-            compare_trace(path.read_text(encoding="utf-8"), pin["id"], expected_events, route)
+            compare_trace(path.read_text(encoding="utf-8"), pin["id"], expected_events, route, startup)
             for path, route in zip(traces, routes, strict=True)
         ]
     return result
@@ -211,13 +314,14 @@ def main():
     ap.add_argument("--root", type=Path, required=True, help="extracted disc or full installation")
     ap.add_argument("--probe", type=Path, required=True, help="built openmib-probe executable")
     ap.add_argument("--sources", type=Path, help="Italian disc root for independent source check")
+    ap.add_argument("--demo", type=Path, help="October 1997 self-extracting ZIP or flat member directory")
     ap.add_argument("--traces", type=Path, nargs=2, metavar=("PART1", "PART2"),
                     help="optional instrumented Linux host logs for both smoke routes")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args()
     try:
-        report = verify(args.root, args.probe, args.sources, args.traces)
-    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
+        report = verify(args.root, args.probe, args.sources, args.traces, args.demo)
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile, subprocess.SubprocessError) as exc:
         print(f"Verification failed: {exc}", file=sys.stderr)
         return 1
     if args.json:
@@ -233,7 +337,12 @@ def main():
         print("Pinned data verified. Script comparison skipped.")
     if "runtime" in report:
         count = sum(part["level_reader_calls"] for part in report["runtime"])
-        print(f"{count} ordered level reader entries match over two routes.")
+        initial = sum(part["pre_level_shot_calls"] for part in report["runtime"])
+        print(f"Matched IDs and byte offsets for {count} level records and {initial} startup reads.")
+    if "demo" in report:
+        demo = report["demo"]
+        print(f"New York demo: {demo['scenes']} scenes, {demo['shots']} shots, "
+              f"{demo['shared_shots']} shared with retail. Demo-only shots: {demo['demo_only']}.")
     return 0
 
 

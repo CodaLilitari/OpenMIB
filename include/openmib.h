@@ -15,14 +15,16 @@ typedef struct {
 } om_shot;
 typedef struct {
     const char *kind;
+    uint8_t version_patch; /* 1.00.xx data revision, independent of the executable */
     char level[9];
     uint32_t start_shot;
+    om_shot standalone; /* Shot files only. Offset points to the untagged ID. */
     size_t scene_count, shot_count;
     om_scene scenes[OM_MAX_SCENES];
     om_shot shots[OM_MAX_SHOTS];
 } om_index;
 
 /* Return NULL on success, else a static error message. Only use out on success.
-   Non-level inputs receive a header classification only. No file I/O. */
+   Only Level and Shot payloads are inspected. No file I/O. */
 const char *om_read_index(const uint8_t *data, size_t length, om_index *out);
 #endif

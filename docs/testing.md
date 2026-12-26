@@ -1,0 +1,35 @@
+# Local checks for people and agents
+
+Use the CMake tests for synthetic fixtures. A separate Python command can recheck two known local editions, compare the October demo and inspect saved runtime evidence. It prints JSON and exits nonzero on verification failure. The normal command uses only Python's standard library.
+
+```sh
+python3 -B tools/test_hooks.py --probe "$PROBE" --it "$IT" --en "$EN" \
+  --sources "$IT" --demo "$DEMO" \
+  --it-traces "$IT_PART1" "$IT_PART2" --en-traces "$EN_PART1" "$EN_PART2" \
+  --it-smoke "$IT_JSON" --en-smoke "$EN_JSON"
+```
+
+Only `--probe`, `--it` and `--en` are required. Build the probe from this checkout and use trusted absolute paths. Supply the Italian root as `--sources` to check the active source graph, including when verifying English data. The demo may be a local October self-extractor or a directory containing the [selected members](demo.md). The [reference procedure](reference.md) produces the instrumented logs. Smoke inputs are full seven-check JSON reports from the [updated recompilation](https://github.com/CodaLilitari/mib-recomp/commit/909dd91ec0710d7fd84e41483acac70a36cf2197) with movies enabled.
+
+## Optional MCP over standard input and output
+
+The server uses the [official MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) and has been tested with 1.30.0. Install it in a virtual environment outside this checkout. For example, with uv on Linux:
+
+```sh
+uv venv ../openmib-tools
+uv pip install --python ../openmib-tools/bin/python "mcp==1.30.0"
+../openmib-tools/bin/python -B tools/test_hooks.py --serve \
+  --probe "$PROBE" --it "$IT" --en "$EN" --sources "$IT" --demo "$DEMO"
+```
+
+On Windows use the environment's `Scripts/python.exe`. Configure your local client to start the chosen interpreter with `-B`, the absolute path to `tools/test_hooks.py`, `--serve` and the same path arguments. No network listener, background daemon or global registration is required. Close the client to stop the server. Keep machine paths and reports outside Git.
+
+| Tool | Request example | What it checks |
+| --- | --- | --- |
+| `verify_edition` | `{"edition":"it"}` | Recomputes the native index and input hashes. Includes configured script, saved trace and demo checks. Omitted inputs are flagged as unchecked or null. |
+| `inspect_shot` | `{"edition":"en","level":"newyork","shot":1149}` | Checks the EXE and level hashes and reports presence, parent scene, tag and ID positions. Compares the demo for New York if configured. |
+| `check_smoke` | `{"edition":"en"}` | Reads the configured JSON, checks stop reasons, observed levels and agents, save and restore evidence, New York demo read and decoded frames per movie. Returns a report hash and short failure labels. |
+
+Tool calls accept no paths, shell commands or game input events. They run only the operator-selected native probe and read local inputs. They do not launch the game or run the installer. A label on a saved smoke report comes from the operator. The report reader cannot identify the executable or prove a new run occurred. Look for `ok` in the response. An earlier run with normal script exits but no save gives `save_write`, `save_header` and `save_restore` failures.
+
+Run `python3 -B -m unittest discover -s tests -p test_smoke_report.py -v` for the four smoke-reader tests. These tests and the CMake fixtures need neither game files nor an MCP installation.

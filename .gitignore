@@ -10,6 +10,8 @@
 !.gitignore
 !.gitattributes
 !/data/editions.json
+!/data/demo.json
+!/.github/workflows/ci.yml
 /build*/
 /game/
 /generated/

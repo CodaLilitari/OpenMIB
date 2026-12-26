@@ -8,7 +8,11 @@
 #endif
 
 static void print_index(const om_index *idx) {
-    printf("{\"kind\":\"%s\"", idx->kind);
+    printf("{\"kind\":\"%s\",\"version\":\"1.00.%02u\"", idx->kind, (unsigned)idx->version_patch);
+    if (idx->standalone.offset) {
+        printf(",\"id\":%" PRIu32 ",\"offset\":%zu",
+               idx->standalone.id, idx->standalone.offset);
+    }
     if (idx->scene_count) {
         printf(",\"level\":\"%s\",\"start\":%" PRIu32 ",\"scenes\":[",
                idx->level, idx->start_shot);

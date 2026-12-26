@@ -1,0 +1,29 @@
+name: Native reader
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Configure outside checkout
+        run: cmake -S . -B "${{ runner.temp }}/om-build" -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build "${{ runner.temp }}/om-build" --config Release --parallel 2
+      - name: Test synthetic records
+        run: ctest --test-dir "${{ runner.temp }}/om-build" -C Release --output-on-failure
+      - name: Test smoke report reader
+        run: python -B -m unittest discover -s tests -p test_smoke_report.py -v

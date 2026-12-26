@@ -6,7 +6,9 @@ Measured on two extracted European PC releases, Italian 1.00 and UK English 1.00
 
 The first 128 bytes contain the studio and product banner, a file type, padding, and three version bytes 1, 0, 37 at offsets 125–127. Names and numeric suffixes are checked together. The recognized set per edition comprises one Game Manager file at the root, eight Level files, three standalone Shot files, five Player files, five Item files and ten Weapon files. Of these 32 files, 14 are byte-identical across the two releases.
 
-The probe validates only the envelope for non-level files. It does not decode those payloads. An unrecognized version fails explicitly.
+Standalone Shot files have a four-byte little-endian identifier at byte 128, with no tag. The probe returns its ID and position. It rejects a truncated identifier. Other non-level types currently receive header classification only. The probe reports the textual version for every file. To keep the original retail index digest stable, the verifier checks the version independently and removes that field before hashing the index.
+
+The [October demo](demo.md) uses a capital I in the product banner and data version 1.00.26 for the observed Game Manager, Shot, Level, Player and Weapon headers. The separate `AGENTJNY.BIN` is version 1.00.22. Only the Player type is accepted at that earlier version. In all cases the banner and numeric version must agree.
 
 ## Level index
 
@@ -21,7 +23,7 @@ Offsets are zero-based. All multibyte integers in this index are unsigned little
 | Four bytes before the first shot tag in each scene | Number of shots in that scene |
 | Shot tag 0x2C | Shot ID, parent scene ID and a field observed as 1, 5 or 7, each four bytes |
 
-A byte search for scene tags alone gives false matches in unrelated payloads. The indexer first admits shot groups whose four-digit IDs divided by ten identify their parent. For each new group it checks for a unique matching scene marker since the previous group's last shot. It then checks declared counts, uniqueness, order and inclusion of the starting shot. The reader caps the input at 16 MiB, 128 scenes and 512 shots. These bounds and the tag search are specific to this pilot.
+A byte search for scene tags alone gives false matches in unrelated payloads. The indexer first admits shot groups whose four-digit IDs divided by ten identify their parent. For each new group it checks for a unique matching scene marker since the previous group's last shot. It then checks declared counts, uniqueness, order and inclusion of the starting shot. The reader caps the input at 16 MiB, 128 scenes and 512 shots. These bounds and the tag search are specific to the two retail editions and the measured New York demo.
 
 This is a structural index. It skips variable-length bodies, so arbitrary corruption or truncation outside the indexed fields can go undetected in single-file mode. Use the pinned verifier to establish exact file identity. Treat other revisions as unmeasured.
 

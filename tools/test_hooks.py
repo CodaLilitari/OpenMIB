@@ -1,0 +1,109 @@
+"""Read-only local comparison hooks. Paths and the native probe are fixed at startup."""
+import argparse
+import json
+from pathlib import Path
+from typing import Literal
+
+import verify
+from smoke_report import summarize
+
+Edition = Literal["it", "en"]
+Level = Literal["amazon", "arctic", "frales", "gallery", "hq", "newyork", "temple", "undergnd"]
+
+
+class Hooks:
+    def __init__(self, args):
+        self.probe = args.probe.resolve(strict=True)
+        self.roots = {"it": args.it, "en": args.en}
+        self.demo = args.demo
+        self.sources = args.sources
+        self.traces = {"it": args.it_traces, "en": args.en_traces}
+        self.smoke = {"it": args.it_smoke, "en": args.en_smoke}
+        self.pins = json.loads(verify.MANIFEST.read_text(encoding="utf-8"))
+
+    def verify_edition(self, edition: Edition) -> dict:
+        """Rerun the native reader and configured source, demo and saved trace comparisons."""
+        report = verify.verify(self.roots[edition], self.probe, self.sources,
+                               self.traces[edition], self.demo)
+        verify.require(report["edition"] == self.pins[edition]["id"], "incorrect edition binding")
+        return {"ok": True, "edition": report["edition"],
+                "compiled_inputs": sum(report["headers"].values()),
+                "scenes": sum(row["scenes"] for row in report["levels"].values()),
+                "shots": sum(row["shots"] for row in report["levels"].values()),
+                "sources_checked": report["source_check"], "path_remaps": len(report["path_repairs"]),
+                "saved_traces": report.get("runtime"), "demo": report.get("demo")}
+
+    def inspect_shot(self, edition: Edition, level: Level, shot: int) -> dict:
+        """Locate a shot and its parent in a pinned retail level and optionally demo New York."""
+        verify.require(1000 <= shot <= 9999, "expected a four-digit shot")
+        key = f"data/{level}.mib"
+        pin = self.pins[edition]["files"]
+        files = verify.read_tree(self.roots[edition])
+        data = files[key].read_bytes()
+        verify.require(verify.digest(data) == pin[key] and
+                       verify.digest(files["mib.exe"].read_bytes()) == pin["mib.exe"],
+                       "retail fingerprint mismatch")
+
+        def locate(payload):
+            idx = verify.inspect_payload(self.probe, key, payload)
+            for scene in idx["scenes"]:
+                for item in scene["shots"]:
+                    if item["id"] == shot:
+                        return {"present": True, "scene": scene["id"],
+                                "tag_offset": item["offset"], "id_offset": item["offset"] + 1}
+            return {"present": False}
+
+        result = {"edition": edition, "level": level, "shot": shot, "retail": locate(data)}
+        if level == "newyork" and self.demo:
+            pins = json.loads(verify.MANIFEST.with_name("demo.json").read_text(encoding="utf-8"))
+            result["demo"] = locate(verify.demo_members(self.demo, pins["members"])["NEWYORK.MIB"])
+        return result
+
+    def check_smoke(self, edition: Edition) -> dict:
+        """Check the configured saved smoke JSON. No game launch. Edition is the operator's label."""
+        report = self.smoke[edition]
+        verify.require(report is not None, "no smoke report configured")
+        verify.require(report.stat().st_size <= 1024 * 1024, "oversized smoke report")
+        payload = report.read_bytes()
+        result = summarize(json.loads(payload))
+        result.update(report_sha256=verify.digest(payload), source="saved report", label=edition)
+        return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--probe", required=True, type=Path)
+    for name in ("it", "en"):
+        parser.add_argument("--" + name, required=True, type=Path)
+        parser.add_argument("--" + name + "-smoke", type=Path)
+        parser.add_argument("--" + name + "-traces", nargs=2, type=Path)
+    parser.add_argument("--sources", type=Path)
+    parser.add_argument("--demo", type=Path)
+    parser.add_argument("--serve", action="store_true", help="serve MCP over stdio instead of one JSON run")
+    args = parser.parse_args()
+    hooks = Hooks(args)
+    if args.serve:
+        from mcp.server.fastmcp import FastMCP
+        from mcp.types import ToolAnnotations
+
+        server = FastMCP("OpenMIB local checks")
+        hints = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
+        for tool in (hooks.verify_edition, hooks.inspect_shot, hooks.check_smoke):
+            server.add_tool(tool, annotations=hints)
+        server.run(transport="stdio")
+        return 0
+
+    results = {}
+    passed = True
+    for ed in ("it", "en"):
+        row = hooks.verify_edition(ed)
+        if hooks.smoke[ed]:
+            row["smoke"] = hooks.check_smoke(ed)
+            passed = passed and row["smoke"]["ok"]
+        results[ed] = row
+    print(json.dumps(results, indent=2))
+    return 0 if passed else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

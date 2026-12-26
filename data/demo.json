@@ -1,0 +1,50 @@
+{
+  "id": "southpeak-demo-19971007",
+  "catalog": "https://apajalista.net/id?id=34904",
+  "members": {
+    "9000.BIN": {
+      "size": 3534,
+      "sha256": "b21e2402bd3e9614c2889e6216d9835a9ca686645c1d650d1799974096f2875c"
+    },
+    "9800.BIN": {
+      "size": 9519,
+      "sha256": "59d957be5ddfd0dcddd69523ca33df68edeadaadf0debe217106c5221b7a0b9c"
+    },
+    "9805.BIN": {
+      "size": 387,
+      "sha256": "245e415ca284fc4b3a632a6df31672cf40b6c2ce5e2aeed8a11c0bb3be3a0bb8"
+    },
+    "AGENTJ.BIN": {
+      "size": 20844,
+      "sha256": "e2f9a1cfb2c0f1f72d0b6abbadebdf8d9880321d587c5bf1bcfeb70c6fab1735"
+    },
+    "AGENTJNY.BIN": {
+      "size": 20358,
+      "sha256": "8be48a503bbc2d2dd30121c66968eda16ede4082e954720f430f62b66f2afa85"
+    },
+    "MIB.BIN": {
+      "size": 27445,
+      "sha256": "d596241557ff2791706bb4b4eb366b3f1d74b8e0c74a8f55f103f5c68213c306"
+    },
+    "MIB.EXE": {
+      "size": 419840,
+      "sha256": "00d7920ec65a7fc29cdf6878f26d7895696976bfa4211b2ef6d4f7b7565df0da"
+    },
+    "NEWYORK.MIB": {
+      "size": 324809,
+      "sha256": "67fcebcef2d51aa712566580896f353efdc7d6502c55da52228cc66699e19470"
+    },
+    "PISTOL.BIN": {
+      "size": 10030,
+      "sha256": "fc815f43ff1f258ec983d34659eb265559481af022693617a4157914c5bf41ea"
+    },
+    "RWDL8D21.DLL": {
+      "size": 560128,
+      "sha256": "0a3a9a9b6fc2decbad7db00e5ccfd1f6b2a50f012462fcb172e96e1f5aa1079c"
+    },
+    "RWL21.DLL": {
+      "size": 389120,
+      "sha256": "6fb3b52f1482b8e14d7f624b8fb18fbf383a189e4855bc73ac525fbc94ef90d3"
+    }
+  }
+}

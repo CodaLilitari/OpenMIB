@@ -1,4 +1,4 @@
-/* Original C11 reader for the v1.00.37 PC data files. See docs/format.md. */
+/* Original C11 reader for PC level indexes. See docs/format.md. */
 #include "openmib.h"
 #include <string.h>
 
@@ -10,17 +10,28 @@ static uint32_t read32(const uint8_t *p) {
 }
 
 static const char *classify(const uint8_t *b) {
-    static const char prefix[] = "\r\nGigawatt Studios\r\nMen in Black v1.00.37\r\n";
+    static const char retail[] = "\r\nGigawatt Studios\r\nMen in Black v1.00.37\r\n";
+    static const char demo[] = "\r\nGigawatt Studios\r\nMen In Black v1.00.26\r\n";
+    static const char early[] = "\r\nGigawatt Studios\r\nMen In Black v1.00.22\r\n";
     static const char suffix[] = " File\r\n\r\n\x1a\0";
     static const char *const kinds[] = {
         "Game Manager", "Player", "Shot", "Item", "Weapon", "Level"
     };
-    size_t pos = sizeof prefix - 1;
-    if (memcmp(b, prefix, pos) || b[125] != 1 || b[126] != 0 || b[127] != 37)
-        return NULL;
+    if (b[125] != 1 || b[126] != 0) return NULL;
+    const char *prefix;
+    switch (b[127]) {
+        case 37: prefix = retail; break;
+        case 26: prefix = demo; break;
+        case 22: prefix = early; break;
+        default: return NULL;
+    }
+    size_t pos = strlen(prefix);
+    if (memcmp(b, prefix, pos)) return NULL;
     for (size_t i = 0; i < sizeof kinds / sizeof *kinds; ++i) {
         size_t len = strlen(kinds[i]);
         if (memcmp(b + pos, kinds[i], len)) continue;
+        if (b[127] == 22 && strcmp(kinds[i], "Player")) return NULL;
+        if (b[127] == 26 && !strcmp(kinds[i], "Item")) return NULL;
         pos += len;
         if (memcmp(b + pos, suffix, sizeof suffix - 1)) return NULL;
         pos += sizeof suffix - 1;
@@ -62,6 +73,13 @@ const char *om_read_index(const uint8_t *b, size_t n, om_index *out) {
     memset(out, 0, sizeof *out);
     out->kind = classify(b);
     if (!out->kind) return "unsupported header";
+    out->version_patch = b[127];
+    if (!strcmp(out->kind, "Shot")) {
+        if (n < HEADER_SIZE + 4) return "short standalone shot ID";
+        out->standalone.id = read32(b + HEADER_SIZE);
+        out->standalone.offset = HEADER_SIZE;
+        return NULL;
+    }
     if (strcmp(out->kind, "Level")) return NULL;
     if (n < START_OFFSET + 4) return "short level";
     size_t name_len = 0;
