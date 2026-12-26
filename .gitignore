@@ -1,0 +1,20 @@
+# Source allowlist. Add new source types deliberately.
+*
+!*/
+!*.md
+!*.py
+!*.c
+!*.h
+!*.cmake
+!CMakeLists.txt
+!.gitignore
+!.gitattributes
+!/data/editions.json
+/build*/
+/game/
+/generated/
+/work/
+/assets/
+/src/recomp/
+**/__pycache__/
+**/.venv/

@@ -1,0 +1,202 @@
+{
+  "en": {
+    "files": {
+      "data/9000.bin": "e6ddc7e84e2a12db62e4d71fbee29640049a73a6f0cc6a190a02721bbd2851a7",
+      "data/9800.bin": "7bc195a711785cad582112630f53a4a29a1fbfc28162ab495da82c97379e014e",
+      "data/9805.bin": "7f1194dcaadc93f8dddbf33c012e24c7b6aa021b5514aa6699fc601a4b8fa9e8",
+      "data/agentj.bin": "0a9ad0229834ba160a8f4c7d660ff0b866a990f70e8b8ed1c65ee62b9adc70da",
+      "data/agentjny.bin": "bca53e8a1695a567e1b432d9cd52e3331ae2306c1d9f9173c7f936650057648d",
+      "data/agentk.bin": "9dd9ae374e408c55e2dbe1b37d5db07eeef7e13ca9a8be51c1a162da54f96e20",
+      "data/agentl.bin": "c97e4d85801cbff54d7f436fbe5674b683cb93bdb89e4f7bb8e21583bdbfa9b3",
+      "data/agentx.bin": "6fc0c496f9e1047d664a0a76232c8bcff712520f64d711eb3c1d8dabfe8cc3e2",
+      "data/amazon.mib": "3e7ee5e164313949ddf9ae319c5446778cddf22506ce8373d6408615de17d993",
+      "data/amulet.bin": "f3966a11a0d23450e64bd2ec5e8177709e0a9292e7d41b712e32d00a03bfab47",
+      "data/arctic.mib": "28034d1c039ceddec0911c849c2b37516dec95ea2806c653503e4444a1e3e4f8",
+      "data/bigblast.bin": "3feb8711a286aa8185a9c0c9cbb48fd897b7b4a23dd129ae6025d4517e22117b",
+      "data/congun.bin": "78975347f8e2dfc36e3a0a156b8dfc346ab193f441cc02928d8aa78547b53931",
+      "data/cricket.bin": "4d485a2f0a2ca7771b89803497ca23a700250fc28d040c0f3aed6c92d2b2803d",
+      "data/d4atom.bin": "388a32aaa10625a04866edd7926681869f41d03c51fdde5156860655c5ae5422",
+      "data/dossier.bin": "cdb0dbc90af3508e8210d82fbce080f702f1d01001918d9824913d9d621ad8a8",
+      "data/frales.mib": "a943db24a8db23a278a16217e5ed6b24a615680689e042959d26dd7029971215",
+      "data/gallery.mib": "6853192d95f8e2b49cb5189782dff8046ac4d45bff2f77f01b2c8b0198c6f33c",
+      "data/goldidol.bin": "07b346b96224f9de5b598d962c2445045a133b2c852f51ff59e5a29df7a5a8d9",
+      "data/gun01.bin": "ca2e3c3cc426da4ee1d5eb0d110e86f8a625c7b1e9d042444726bbc376c6da7d",
+      "data/hq.mib": "9fa529229ccfe057f033875fb975d0d41669e0ce85b64a65b1dee4db338d1f6e",
+      "data/neural.bin": "7d2a21a7b17f846f0333e3698d295fc61ca88eed43d0878bbb7e187645ea260f",
+      "data/newyork.mib": "557352dca1e032ac1559b1ef2c2d57c44b9cc4676f41af898a1079e08658327e",
+      "data/parchmnt.bin": "abbbe60d856df2ae9125a3a62e88edb30b1596065b2e74ffc5d5c8ca22d59416",
+      "data/pistol.bin": "98cbc125ae600ce164d30209b33e176177a95b38c4311528ea5a9b95f8d32e71",
+      "data/shotgun.bin": "046f2d8d3ac02ee204c7ad567e1658031c6a0962e27e850ed2fbd132fa2498bc",
+      "data/smg.bin": "aeb92c6a8df3c8e6cf96cee5d9f299f57084e4970a7e426700dd3f37ece3b6f6",
+      "data/temple.mib": "56267d2ef576d9156e652e9197b94054741b88bce27ea4a154516f519c72db4a",
+      "data/ticket.bin": "740a7737aaac24a36816911ef7777cde6f4874d51317163162bfeed8d2a528bf",
+      "data/tribarel.bin": "46ff8ab8818a35d1db9acf300794f2e78b27626ee8921c7500fedf8d25dba923",
+      "data/undergnd.mib": "3b7421c1b71fece5e5b97d46c9358b1837b6d609a8d8c2ee925b6c83c39631bb",
+      "mib.bin": "6323f7f7e5f6ba2568ffee94046c1d70bedd5b283a276156cfc959f839081a70",
+      "mib.exe": "165b799badb9ee48a9d6454cd2471deb92860656d4b0e410f93bd5fcfe117aa7",
+      "rwdl8d21.dll": "0a3a9a9b6fc2decbad7db00e5ccfd1f6b2a50f012462fcb172e96e1f5aa1079c",
+      "rwl21.dll": "6fb3b52f1482b8e14d7f624b8fb18fbf383a189e4855bc73ac525fbc94ef90d3"
+    },
+    "id": "retail-en-1.00",
+    "levels": {
+      "amazon": {
+        "graph_sha256": "fb5c58fb8e68796506e0f61830cd942b3d9c28d9521f2e65915fe056da7216e7",
+        "index_sha256": "396fd1f63d6a146d335d78cdb6988a6b1b9b99c16402bd1887db8f23623c1bda",
+        "scenes": 13,
+        "shots": 29,
+        "start": 1501
+      },
+      "arctic": {
+        "graph_sha256": "cfde58fd71dc647d80fa8234754320a4a863cbb1aed37208452fce8538dbae12",
+        "index_sha256": "d199501caf11036162bfe62c839490cebbf1315c945cf27c943ac844551a41ab",
+        "scenes": 15,
+        "shots": 43,
+        "start": 1211
+      },
+      "frales": {
+        "graph_sha256": "958b169cfdef58ff5e8c3f06188525297d1cf526ffc6c40ad3e64af40e9cf75f",
+        "index_sha256": "a859d03d684b4a4a99cdc4e22a9241dcf8c26e6097191f0bf2d5184a58c94e92",
+        "scenes": 15,
+        "shots": 40,
+        "start": 2801
+      },
+      "gallery": {
+        "graph_sha256": "341ced4c7c8d7d02c2c735dda163070ccd8e99c6179d35e47dec03f8e8fa3322",
+        "index_sha256": "00e9ece2f951add62dd1b3c690042e29e049a8e0ba2feb2727446d7cb69bf13d",
+        "scenes": 6,
+        "shots": 6,
+        "start": 2011
+      },
+      "hq": {
+        "graph_sha256": "cc43009c4444f36be5f6f500569ae878c651ad9777a3174f29f8ffd84ea0eaa1",
+        "index_sha256": "ca930652dfd6362a7b746177d07e7fa4fc0fc0be1ad72a015b7f505c8ca72b55",
+        "scenes": 6,
+        "shots": 8,
+        "start": 1013
+      },
+      "newyork": {
+        "graph_sha256": "bdb20d8fcda929d73583634b2c9916f5f0fa9a38abd98b12e1d7ce5af6405170",
+        "index_sha256": "d4eaff6e599378cdfa7b6d62720a9eec9ac1371ac1fd32236c2e5f9390a1de21",
+        "scenes": 12,
+        "shots": 19,
+        "start": 1091
+      },
+      "temple": {
+        "graph_sha256": "baa8a25451a80df60b97c73e6e14765373b41feaaa3e006da9cafaf1b4b4d649",
+        "index_sha256": "96d3e52fc06f837bf718bca19005a19bc35b935edf0698a420839ebb9cd7d780",
+        "scenes": 14,
+        "shots": 26,
+        "start": 1621
+      },
+      "undergnd": {
+        "graph_sha256": "c45e157e86f92609af8d5841ee86e542f8f58b7ffe892e19456881496ac2fe67",
+        "index_sha256": "079ccd7cb7652743bbc7b431c0d4ead3dc378777b4d301e8b457de9e1bf4c4c4",
+        "scenes": 10,
+        "shots": 22,
+        "start": 1371
+      }
+    }
+  },
+  "it": {
+    "files": {
+      "data/9000.bin": "3c6469bec72018d319a2646a2c53d37c06ff0470d7290c77cbead97442302a0b",
+      "data/9800.bin": "6fb7639ab2066f63fa12364576e6d866314a9b7f9dc3e11f8677161c5d540cfe",
+      "data/9805.bin": "7f1194dcaadc93f8dddbf33c012e24c7b6aa021b5514aa6699fc601a4b8fa9e8",
+      "data/agentj.bin": "f4f677d3d8754f803a3d246fb70bf2b234fcc90a3127d5d441bb384bfbed5428",
+      "data/agentjny.bin": "bca53e8a1695a567e1b432d9cd52e3331ae2306c1d9f9173c7f936650057648d",
+      "data/agentk.bin": "e778bda35d7d67aba1c4475abad835f5d5441bb12e0debc32fbdfff9b502c534",
+      "data/agentl.bin": "06ba0225ad2ef3024f49ddfe1803af1c7c2f473acc8ae8dd4f76fd6686b243fc",
+      "data/agentx.bin": "7e7387eb40c295ce1513a6ce78241a2f1c846d31590075679720fa1e754fdf02",
+      "data/amazon.mib": "52da51dbcfb4d65ef46c3b0ce4706e98fe718f90860646db49d59f3fdac650d5",
+      "data/amulet.bin": "f3966a11a0d23450e64bd2ec5e8177709e0a9292e7d41b712e32d00a03bfab47",
+      "data/arctic.mib": "616bcef23a734177fd028457abcb558bfe3af608e59af722d339d4c9edd0a39d",
+      "data/bigblast.bin": "3feb8711a286aa8185a9c0c9cbb48fd897b7b4a23dd129ae6025d4517e22117b",
+      "data/congun.bin": "8f48fb4b9a1c24fda84ce877a18879a0e418fa5b16a6e96c9ca964f1a043eeff",
+      "data/cricket.bin": "4d485a2f0a2ca7771b89803497ca23a700250fc28d040c0f3aed6c92d2b2803d",
+      "data/d4atom.bin": "388a32aaa10625a04866edd7926681869f41d03c51fdde5156860655c5ae5422",
+      "data/dossier.bin": "cdb0dbc90af3508e8210d82fbce080f702f1d01001918d9824913d9d621ad8a8",
+      "data/frales.mib": "bea859924731c5a77f9fddb0b6f16e281e89742930bfe2b680dfcf0347077d73",
+      "data/gallery.mib": "e6ac2e61f963e8cc75c06eb1311619fb62a57173e320e278c0c90ce17a86a237",
+      "data/goldidol.bin": "d67565f52bdbff0502a3daa73ded126b90f81cf915f26c097f0181501da7ecb2",
+      "data/gun01.bin": "ca2e3c3cc426da4ee1d5eb0d110e86f8a625c7b1e9d042444726bbc376c6da7d",
+      "data/hq.mib": "18d9054b5151efe576587a132695b4789d2206289a9658552e3c9507250e7445",
+      "data/neural.bin": "2e37524e552985636ec6620c4bb9197b885a3e6e368e48ab586b7b032f957cfc",
+      "data/newyork.mib": "de17de3d4e4996ba1257b8e42b9c5cbf96f6531cb86fda8c6384c7dbef1b8180",
+      "data/parchmnt.bin": "abbbe60d856df2ae9125a3a62e88edb30b1596065b2e74ffc5d5c8ca22d59416",
+      "data/pistol.bin": "98cbc125ae600ce164d30209b33e176177a95b38c4311528ea5a9b95f8d32e71",
+      "data/shotgun.bin": "046f2d8d3ac02ee204c7ad567e1658031c6a0962e27e850ed2fbd132fa2498bc",
+      "data/smg.bin": "aeb92c6a8df3c8e6cf96cee5d9f299f57084e4970a7e426700dd3f37ece3b6f6",
+      "data/temple.mib": "cf5dd5a9ce427e566a29a07ae962e77320bc6eb0ea069c6cebdebc01e35781fc",
+      "data/ticket.bin": "edf8f5008cd8bac3fbcdcd79994aae7131aab064d6e8522b14c35c4567596f65",
+      "data/tribarel.bin": "46ff8ab8818a35d1db9acf300794f2e78b27626ee8921c7500fedf8d25dba923",
+      "data/undergnd.mib": "6c62ccdcfaa88488ad13da561f5ef9ecf8b1f7499e3bca72a647f25ff173f14e",
+      "mib.bin": "6323f7f7e5f6ba2568ffee94046c1d70bedd5b283a276156cfc959f839081a70",
+      "mib.exe": "d13a6f64a8a670c5e38af49f33cdbf58a32e8a791a2e827b758b4df5f66e9731",
+      "rwdl8d21.dll": "0a3a9a9b6fc2decbad7db00e5ccfd1f6b2a50f012462fcb172e96e1f5aa1079c",
+      "rwl21.dll": "6fb3b52f1482b8e14d7f624b8fb18fbf383a189e4855bc73ac525fbc94ef90d3"
+    },
+    "id": "retail-it-1.00",
+    "levels": {
+      "amazon": {
+        "graph_sha256": "fb5c58fb8e68796506e0f61830cd942b3d9c28d9521f2e65915fe056da7216e7",
+        "index_sha256": "396fd1f63d6a146d335d78cdb6988a6b1b9b99c16402bd1887db8f23623c1bda",
+        "scenes": 13,
+        "shots": 29,
+        "start": 1501
+      },
+      "arctic": {
+        "graph_sha256": "cfde58fd71dc647d80fa8234754320a4a863cbb1aed37208452fce8538dbae12",
+        "index_sha256": "d199501caf11036162bfe62c839490cebbf1315c945cf27c943ac844551a41ab",
+        "scenes": 15,
+        "shots": 43,
+        "start": 1211
+      },
+      "frales": {
+        "graph_sha256": "958b169cfdef58ff5e8c3f06188525297d1cf526ffc6c40ad3e64af40e9cf75f",
+        "index_sha256": "a859d03d684b4a4a99cdc4e22a9241dcf8c26e6097191f0bf2d5184a58c94e92",
+        "scenes": 15,
+        "shots": 40,
+        "start": 2801
+      },
+      "gallery": {
+        "graph_sha256": "341ced4c7c8d7d02c2c735dda163070ccd8e99c6179d35e47dec03f8e8fa3322",
+        "index_sha256": "00e9ece2f951add62dd1b3c690042e29e049a8e0ba2feb2727446d7cb69bf13d",
+        "scenes": 6,
+        "shots": 6,
+        "start": 2011
+      },
+      "hq": {
+        "graph_sha256": "cc43009c4444f36be5f6f500569ae878c651ad9777a3174f29f8ffd84ea0eaa1",
+        "index_sha256": "ca930652dfd6362a7b746177d07e7fa4fc0fc0be1ad72a015b7f505c8ca72b55",
+        "scenes": 6,
+        "shots": 8,
+        "start": 1013
+      },
+      "newyork": {
+        "graph_sha256": "bdb20d8fcda929d73583634b2c9916f5f0fa9a38abd98b12e1d7ce5af6405170",
+        "index_sha256": "d4eaff6e599378cdfa7b6d62720a9eec9ac1371ac1fd32236c2e5f9390a1de21",
+        "scenes": 12,
+        "shots": 19,
+        "start": 1091
+      },
+      "temple": {
+        "graph_sha256": "baa8a25451a80df60b97c73e6e14765373b41feaaa3e006da9cafaf1b4b4d649",
+        "index_sha256": "96d3e52fc06f837bf718bca19005a19bc35b935edf0698a420839ebb9cd7d780",
+        "scenes": 14,
+        "shots": 26,
+        "start": 1621
+      },
+      "undergnd": {
+        "graph_sha256": "c45e157e86f92609af8d5841ee86e542f8f58b7ffe892e19456881496ac2fe67",
+        "index_sha256": "079ccd7cb7652743bbc7b431c0d4ead3dc378777b4d301e8b457de9e1bf4c4c4",
+        "scenes": 10,
+        "shots": 22,
+        "start": 1371
+      }
+    },
+    "scripts": {
+      "count": 733,
+      "sha256": "e74fdb73654630701df92fa5dce50ac1e714b2414100c27ea72c2c2d67258178"
+    }
+  }
+}
