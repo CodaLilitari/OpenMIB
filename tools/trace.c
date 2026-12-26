@@ -78,9 +78,10 @@ static void check(int ok, const char *message) {
 #ifdef OM_RANGES
 /* Observe the cursor on both sides of each reader, including those nested
    inside a brain after the marker. Emit children before their containers. */
-static void range(const char *name, void (*read_part)(void)) {
+static void range(const char *name, int scene, void (*read_part)(void)) {
     const observation *r = active;
-    if (!r || !r->shot || r->stage < 3 || r->stage > 14) {
+    if (!r || (scene ? (r->shot || r->stage != 1)
+                     : (!r->shot || r->stage < 3 || r->stage > 14))) {
         read_part();
         return;
     }
@@ -88,16 +89,17 @@ static void range(const char *name, void (*read_part)(void)) {
     read_part();
     int saved = errno;
     int64_t end = id_offset(r->stream);
-    fprintf(stderr, "[openmib] range id=%" PRIu32 " kind=%s start=%" PRId64 " end=%" PRId64 "\n",
-            r->id, name, start, end);
+    fprintf(stderr, "[openmib] %srange id=%" PRIu32 " kind=%s start=%" PRId64 " end=%" PRId64 "\n",
+            scene ? "scene-" : "", r->id, name, start, end);
     errno = saved;
 }
 
-#define WRAP_PART(function, name)                                        \
+#define WRAP_PART(function, name, scene)                                 \
     extern void __real_##function(void);                                 \
-    void __wrap_##function(void) { range(name, __real_##function); }
-#define EXPAND_PART(function, name) WRAP_PART(function, name)
-#define PART(name) EXPAND_PART(OM_##name, #name)
+    void __wrap_##function(void) { range(name, scene, __real_##function); }
+#define EXPAND_PART(function, name, scene) WRAP_PART(function, name, scene)
+#define PART(name) EXPAND_PART(OM_##name, #name, 0)
+#define SCENE_PART(name) EXPAND_PART(OM_##name, #name, 1)
 PART(Script)
 PART(Trigger)
 PART(Object2D)
@@ -107,6 +109,9 @@ PART(Brain)
 PART(Control)
 PART(TextBox)
 PART(SoundStatic)
+SCENE_PART(SceneTransform)
+SCENE_PART(Light)
+SCENE_PART(LightCon)
 #endif
 
 /* Report the assigned value before any nested shot enters. */
@@ -178,6 +183,11 @@ static void observe(const char *kind, void (*reader)(void)) {
     int saved = errno;
     active = outer;
     check(r.stage == (r.shot ? 14u : 1u), kind);
+#ifdef OM_RANGES
+    if (!r.shot && r.stage == 1)
+        fprintf(stderr, "[openmib] scene-end id=%" PRIu32 " end=%" PRId64 "\n",
+                r.id, id_offset(r.stream));
+#endif
     if (r.shot && r.stage == 14) {
         fprintf(stderr, "[openmib] body id=%" PRIu32 " parent=%" PRIu32
                 " flags=%" PRIu32 " prefix_end=%" PRId64 " camera=%" PRId64 " words=",

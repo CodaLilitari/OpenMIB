@@ -44,7 +44,7 @@ We used Vespera's symbols to observe nine reader functions in each PC executable
 
 The totals above count each file once per edition. The two runs per edition also load New York a second time and read the standalone files twice. The first run yielded 3,771 ranges and the second 4,212. All **7,983** matched per edition, along with 218 exact shot return positions. These were ordinary-speed Linux runs with the native buffered read enabled. They retained the clean transfer counts reported in [the comparison](native-reads.md). Both saved log pairs also verified on Windows.
 
-The walker delimits 6,387 commands and 2,398 frames across the 193 level shots. These two counts come from the native framing rules. Their enclosing scripts and animations received independent runtime measurements. We have no runtime measurements for the [October demo](demo.md).
+The walker delimits 6,387 commands and 2,398 frames across the 193 level shots. These two counts come from the native framing rules. Their enclosing scripts and animations received independent runtime measurements. We measured these reader calls only on retail. The [October demo playback](demo.md#what-happened-by-the-van) recorded a file lookup and screenshots.
 
 ## Framing rules observed so far
 

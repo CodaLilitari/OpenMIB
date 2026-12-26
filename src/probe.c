@@ -89,6 +89,35 @@ static const char *details(const uint8_t *p, size_t n, const om_index *idx, int 
     return NULL;
 }
 
+static const char *scenes(const uint8_t *p, size_t n, const om_index *idx) {
+    if (!idx->scene_count) return "no scene data";
+    om_scene_layout rows[OM_MAX_SCENES];
+    for (size_t i = 0; i < idx->scene_count; ++i) {
+        const char *err = om_walk_scene(p, n, idx, i, &rows[i], NULL, NULL);
+        if (err) {
+            fprintf(stderr, "scene %" PRIu32 ": ", idx->scenes[i].id);
+            return err;
+        }
+    }
+    printf("[");
+    for (size_t i = 0; i < idx->scene_count; ++i) {
+        const om_scene_layout *r = &rows[i];
+        printf("%s{\"id\":%" PRIu32 ",\"tag\":%zu,\"entry_list\":%zu,\"entry_ids\":[",
+               i ? "," : "", idx->scenes[i].id, idx->scenes[i].offset, r->entry_list);
+        for (size_t j = 0; j < r->entry_count; ++j)
+            printf("%s%" PRIu32, j ? "," : "", read32(p + r->entry_list + 5 + 21*j));
+        printf("],\"shots_end\":%zu,\"initial\":%" PRIu32 ",\"light_list\":%zu,"
+               "\"end\":%zu,\"ranges\":[", r->shots_end, r->initial, r->light_list, r->end);
+        int comma = 0;
+        om_scene_layout again;
+        const char *err = om_walk_scene(p, n, idx, i, &again, print_range, &comma);
+        if (err) return err;
+        printf("]}");
+    }
+    puts("]");
+    return NULL;
+}
+
 static const char *bitmaps(const uint8_t *p, size_t n) {
     if (n < 6 || n > 2 * OM_MAX_FILE) return "invalid bitmap stream";
     size_t m = read32(p + 2);
@@ -108,9 +137,10 @@ static const char *bitmaps(const uint8_t *p, size_t n) {
 
 int main(int argc, char **argv) {
     int layout = argc >= 2 && !strcmp(argv[1], "--layout");
-    int detail = layout || (argc >= 2 && !strcmp(argv[1], "--details"));
+    int scene = argc >= 2 && !strcmp(argv[1], "--scenes");
+    int detail = scene || layout || (argc >= 2 && !strcmp(argv[1], "--details"));
     if (argc > 2 + detail) {
-        fprintf(stderr, "Usage: openmib-probe [--details|--layout] [path] or --bitmaps (binary stdin)\n");
+        fprintf(stderr, "Usage: openmib-probe [--details|--layout|--scenes] [path] or --bitmaps (binary stdin)\n");
         return 2;
     }
     int compare = argc == 2 && !strcmp(argv[1], "--bitmaps");
@@ -128,7 +158,8 @@ int main(int argc, char **argv) {
     om_index idx;
     const char *error = failed ? "read failed" :
         compare ? bitmaps(buffer, n) : om_read_index(buffer, n, &idx);
-    if (!error && detail) error = details(buffer, n, &idx, layout);
+    if (!error && scene) error = scenes(buffer, n, &idx);
+    else if (!error && detail) error = details(buffer, n, &idx, layout);
     free(buffer);
     if (error) { fprintf(stderr, "%s\n", error); return 1; }
     if (!compare && !detail) print_index(&idx);

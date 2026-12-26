@@ -27,6 +27,10 @@ A byte search for scene tags alone gives false matches in unrelated payloads. Th
 
 This is a structural index. It skips variable-length bodies, so arbitrary corruption or truncation outside the indexed fields can go undetected in single-file mode. Use the pinned verifier to establish exact file identity. Treat other revisions as unmeasured.
 
+## Surrounding scene data
+
+`openmib-probe --scenes FILE` checks one Level and returns scene tag offsets, entry-position IDs, shot group ends, the stored initial shot where present, light-list offsets and scene ends. The [scene comparison](scene-layout.md) describes the two list formats and 26-byte footer. The variable data between the scene ID and the first list remains opaque.
+
 ## Shot details
 
 `openmib-probe --details FILE` reports an array of records for a Level or standalone Shot. `id`, `parent` and `flags` occupy the 12 bytes beginning at the ID. `prefix_end` is the next position. The `camera` offset points at ten little-endian binary32 values. `words` reports their raw unsigned bits. `tail` is the following byte. `after` is the first byte past that marker. All offsets are zero-based.
@@ -41,7 +45,7 @@ For the 193 linked shots, the presence of `firstperson` predicts bit 0x04 and `n
 
 There are 165 explicit cameras. Six script coordinates, the observed vector `(0, 1, 0)` and one final script scalar reproduce all ten words after single-precision conversion. The other 28 cases use nine positive zero words and a final −1. The next byte is one in exactly the 11 scripts with `brain`. In those cases the reference reader consumed more data before returning. A zero byte coincided with an immediate return at that position. The [structural pass](shot-layout.md) measures the optional brain including controls and nested objects.
 
-The original `--details` reader searches between the prefix and the next indexed shot tag, scene tag or file end. It accepts the unset pattern above or six finite coordinates followed by that vector and a positive scalar up to one. A zero or one marker must follow. Missing and multiple candidates fail. A unique match is still a heuristic in this mode. The separate `--layout` implementation walks those lists by count and size and must agree at the camera when verifying the pinned files. The [observer](reference.md) checks the actual destinations and cursor on both pinned retail editions. The [demo](demo.md) has static evidence only.
+The original `--details` reader searches between the prefix and the next indexed shot tag, scene tag or file end. It accepts the unset pattern above or six finite coordinates followed by that vector and a positive scalar up to one. A zero or one marker must follow. Missing and multiple candidates fail. A unique match is still a heuristic in this mode. The separate `--layout` implementation walks those lists by count and size and must agree at the camera when verifying the pinned files. The [observer](reference.md) checks the actual destinations and cursor on both pinned retail editions. The [demo](demo.md) comparison uses file data for these offsets. Its separate playback test recorded the image lookup.
 
 ## Independent script comparison
 

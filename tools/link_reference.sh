@@ -21,10 +21,10 @@ if [[ $out == "$root"/* || -e $5 || -L $5 || ! -d $(dirname "$out") ]]; then
 fi
 extra=()
 if [[ $# == 6 ]]; then
-    names=(Script Trigger Object2D Cel2D Anim2D Brain Control TextBox SoundStatic)
+    names=(Script Trigger Object2D Cel2D Anim2D Brain Control TextBox SoundStatic SceneTransform Light LightCon)
     case $1 in
-        it) addresses=(00418150 00421FE0 00439EF0 00418270 00436010 0041FB50 0041CDA0 00433F10 00436800) ;;
-        en) addresses=(00418140 00421FD0 00439F00 00418260 00436020 0041FB40 0041CD90 00433F20 00436810) ;;
+        it) addresses=(00418150 00421FE0 00439EF0 00418270 00436010 0041FB50 0041CDA0 00433F10 00436800 00418330 0042EDA0 00438870) ;;
+        en) addresses=(00418140 00421FD0 00439F00 00418260 00436020 0041FB40 0041CD90 00433F20 00436810 00418320 0042EDB0 00438880) ;;
     esac
     extra+=(-DOM_RANGES)
     for i in "${!names[@]}"; do

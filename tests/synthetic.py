@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import verify
 import shot_evidence
 import layout_evidence
+import scene_evidence
 import cross_load
 import compare_replay
 import demo_setup
@@ -324,6 +325,109 @@ class Layout(unittest.TestCase):
                 path.write_text(text.replace(old, new))
                 with self.assertRaises(ValueError):
                     layout_evidence.compare_triggers(data, {4001: row}, {4001: path})
+
+
+class Scenes(unittest.TestCase):
+    def data(self, swap=False):
+        head = (header() + b"UNIT").ljust(77136, b"\0") + words(4001, 2)
+        end = b"\1" + words(400) + b"\0" + words(4001) + bytes(16)
+
+        def one(scene, initial):
+            field = b"\1" + words(4001) if initial else b"\0"
+            entry = b"\x2b" + words(401) + struct.pack("<fffi", 1, -2, 3, -40)
+            data = b"\x2a" + words(scene) + b"opaque" + words(1) + entry + words(1)
+            data += b"\x2c" + words(scene * 10 + 1, scene, 1) + Layout.empty + Details.unset
+            return data + field + b"\0" + words(2) + b"\x12" + bytes(52) + b"\x13" + bytes(68)
+
+        parts = [one(400, True), one(401, False)]
+        return head + b"".join(reversed(parts) if swap else parts) + end
+
+    def test_start_out_of_file_order(self):
+        data = self.data(swap=True)
+        first, second = verify.inspect_payload(PROBE, "scene", data, "--scenes")
+        self.assertEqual((first["id"], first["initial"]), (401, 0))
+        self.assertEqual((second["id"], second["initial"]), (400, 4001))
+
+    def test_entry_and_lights(self):
+        data = self.data()
+        a, b = verify.inspect_payload(PROBE, "scene", data, "--scenes")
+        self.assertEqual(a["end"], b["tag"])
+        self.assertEqual(b["end"] + 26, len(data))
+        for j, r in enumerate((a, b)):
+            self.assertEqual(r["id"], 400 + j)
+            self.assertEqual(r["entry_ids"], [401])
+            self.assertEqual(r["initial"], 0 if j else 4001)
+            self.assertEqual(r["light_list"] - r["shots_end"], 2 if j else 6)
+            self.assertEqual(r["ranges"], [["SceneTransform", r["tag"] + 16, r["tag"] + 36],
+                ["Light", r["light_list"] + 5, r["light_list"] + 57],
+                ["LightCon", r["light_list"] + 58, r["end"]]])
+
+    def test_bad_scene_boundaries(self):
+        data = self.data()
+        last = data.rfind(b"\x13") - 54
+        for i in [77144 + 11, 77144 + 15, last, last + 1, last + 54, -26, -25, -21, -20, -1]:
+            damaged = bytearray(data)
+            damaged[i] ^= 0x80
+            result = subprocess.run([PROBE, "--scenes"], input=damaged, capture_output=True, timeout=5)
+            self.assertEqual((result.returncode, result.stdout), (1, b""), i)
+        for size in (1, 26, 52):
+            with self.assertRaises(ValueError):
+                verify.inspect_payload(PROBE, "partial", data[:-size], "--scenes")
+
+    def test_entry_and_light_fields(self):
+        kind, data = scene_evidence.entry("entrypos 201 2.5 1 -1 325.5".split())
+        self.assertEqual((kind, data), ("SceneTransform", struct.pack("<Ifffi", 201, 2.5, 1, -1, -35)))
+        self.assertEqual(scene_evidence.angle("180.0"), 180)
+        kind, data = scene_evidence.light("light unit 1 2 3 9 8 7 30 0.5 45".split())
+        self.assertEqual((kind, data), ("Light", struct.pack("<32sIffff", b"UNIT", 3, 1, 2, 3, 0.5)))
+        text = "light spot 12.25 2 3 12.26 9 8 31 0.75 300"
+        kind, data = scene_evidence.light(text.split())
+        self.assertEqual(kind, "LightCon")
+        self.assertEqual(data[48:52], struct.pack("<f", 0.75))
+        self.assertEqual(data[52:], struct.pack("<fffi", 0.010000228881835938, 7, 5, -60))
+        self.assertNotEqual(data[52:56], struct.pack("<f", 12.26 - 12.25))
+        _, other = scene_evidence.light("light conical spot 12.25 2 3 0.75 off 12.26 9 8 300".split())
+        self.assertEqual(other, data[:32] + words(1) + data[36:])
+        with self.assertRaises(ValueError):
+            scene_evidence.light(text.replace("31", "32").split())
+
+    def test_scene_trace(self):
+        data = self.data()
+        idx = json.loads(run(data).stdout)
+        shots = verify.inspect_shots(PROBE, "level", data, idx)
+        scenes = scene_evidence.check(data, idx, shots,
+                                      verify.inspect_payload(PROBE, "level", data, "--scenes"))
+        lines = ["[mib-host] Bound IATs: dispatch=8941", r"[mib-host] Booting C:\MiB.exe (0x00445390)",
+                 "[script] +1.00s click (140, 82)", r'[io] READ  "C:\DATA\UNIT.mib"']
+        for line in scene_evidence.trace_lines(scenes):
+            lines.append(line)
+            if line.startswith("[openmib] shot"):
+                r = shots[int(line.split("id=")[1].split()[0])]
+                for name, a, b in layout_evidence.expected_ranges(r):
+                    lines.append(f"[openmib] range id={r['id']} kind={name} start={a} end={b}")
+                bits = "".join(f"{u:08x}" for u in r["words"])
+                lines.append(f"[openmib] body id={r['id']} parent={r['parent']} flags=1 "
+                             f"prefix_end={r['prefix_end']} camera={r['camera']} words={bits} "
+                             f"tail=0 after={r['after']} end={r['end']}")
+        lines.append("[mib-host] Script completed after 3s")
+
+        def compare(records, require=True):
+            return verify.compare_trace("\n".join(records), "retail-en-1.00", {"unit": verify.events(idx)},
+                                        ["unit"], [], {"unit": shots}, require_ranges=True,
+                                        scene_rows={"unit": scenes}, require_scenes=require)
+
+        report = compare(lines)
+        self.assertEqual((report["scene_ranges"], report["scene_returns"]), (8, 2))
+        legacy = [s for s in lines if not s.startswith("[openmib] scene-")]
+        self.assertEqual(compare(legacy, False)["scene_returns"], 0)
+        with self.assertRaises(ValueError):
+            compare(legacy)
+        for j, rec in enumerate(lines):
+            if rec.startswith("[openmib] scene-"):
+                with self.assertRaises(ValueError):
+                    compare(lines[:j] + lines[j+1:])
+                with self.assertRaises(ValueError):
+                    compare(lines[:j] + [rec] + lines[j:])
 
 
 class Installer(unittest.TestCase):

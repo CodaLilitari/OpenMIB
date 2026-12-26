@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Literal
 
 import layout_evidence
+import scene_evidence
 import verify
 from smoke_report import summarize
 
@@ -20,6 +21,7 @@ class Hooks:
         self.teasers = args.teasers
         self.require_fields = args.require_fields
         self.require_ranges = args.require_ranges
+        self.require_scenes = args.require_scenes
         self.copy_mode = args.copy_mode
         self.sources = args.sources
         self.traces = {"it": args.it_traces, "en": args.en_traces}
@@ -30,7 +32,7 @@ class Hooks:
         """Rerun the native reader and configured source, demo and saved trace comparisons."""
         report = verify.verify(self.roots[edition], self.probe, self.sources, self.traces[edition],
                                self.demo, self.teasers, self.require_fields, self.copy_mode,
-                               self.require_ranges)
+                               self.require_ranges, self.require_scenes)
         verify.require(report["edition"] == self.pins[edition]["id"], "incorrect edition binding")
         return {"ok": True, "edition": report["edition"],
                 "compiled_inputs": sum(report["headers"].values()),
@@ -40,11 +42,10 @@ class Hooks:
                 "shot_details": report["shot_details"], "saved_traces": report.get("runtime"),
                 "level_layout": report["level_layout"], "standalone_layout": report["standalone_layout"],
                 "source_triggers": report.get("source_triggers"),
+                "scene_layout": report["scene_layout"],
                 "demo": report.get("demo"), "teasers": report.get("teasers")}
 
-    def inspect_shot(self, edition: Edition, level: Level, shot: int) -> dict:
-        """Locate a shot and its parent in a pinned retail level and optionally demo New York."""
-        verify.require(1000 <= shot <= 9999, "expected a four-digit shot")
+    def _levels(self, edition, level):
         key = f"data/{level}.mib"
         pin = self.pins[edition]["files"]
         files = verify.read_tree(self.roots[edition])
@@ -52,8 +53,36 @@ class Hooks:
         verify.require(verify.digest(data) == pin[key] and
                        verify.digest(files["mib.exe"].read_bytes()) == pin["mib.exe"],
                        "retail fingerprint mismatch")
+        yield "retail", data
+        if level == "newyork" and self.demo:
+            pins = json.loads(verify.MANIFEST.with_name("demo.json").read_text(encoding="utf-8"))
+            yield "demo", verify.demo_members(self.demo, pins["members"])["NEWYORK.MIB"]
 
-        def locate(payload):
+    def inspect_scene(self, edition: Edition, level: Level, scene: int) -> dict:
+        """Compare scene ends, shots, entry IDs and light counts, with the demo if configured."""
+        verify.require(100 <= scene <= 999, "expected a three-digit scene")
+        result = {"edition": edition, "level": level, "scene": scene}
+        for key, data in self._levels(edition, level):
+            idx = verify.inspect_payload(self.probe, key, data)
+            shots = verify.inspect_shots(self.probe, key, data, idx)
+            rows = scene_evidence.check(data, idx, shots,
+                                        verify.inspect_payload(self.probe, key, data, "--scenes"))
+            if scene not in rows:
+                result[key] = {"present": False}
+                continue
+            r = rows[scene]
+            result[key] = {"present": True, "tag_offset": r["tag"], "end": r["end"],
+                           "shots": [shot for shot, _ in r["shots"]], "shots_end": r["shots_end"],
+                           "entry_ids": r["entry_ids"], "initial": r["initial"],
+                           "entry_ids_outside_level": [i for i in r["entry_ids"] if i not in rows],
+                           "lights": len(r["ranges"]) - len(r["entry_ids"])}
+        return result
+
+    def inspect_shot(self, edition: Edition, level: Level, shot: int) -> dict:
+        """Locate a shot and its parent in a pinned retail level and optionally demo New York."""
+        verify.require(1000 <= shot <= 9999, "expected a four-digit shot")
+
+        def locate(key, payload):
             idx = verify.inspect_payload(self.probe, key, payload)
             details = verify.inspect_shots(self.probe, key, payload, idx)
             for scene in idx["scenes"]:
@@ -71,10 +100,9 @@ class Hooks:
                                 "brain_marker": bool(row["tail"])}
             return {"present": False}
 
-        result = {"edition": edition, "level": level, "shot": shot, "retail": locate(data)}
-        if level == "newyork" and self.demo:
-            pins = json.loads(verify.MANIFEST.with_name("demo.json").read_text(encoding="utf-8"))
-            result["demo"] = locate(verify.demo_members(self.demo, pins["members"])["NEWYORK.MIB"])
+        result = {"edition": edition, "level": level, "shot": shot}
+        for key, data in self._levels(edition, level):
+            result[key] = locate(key, data)
         return result
 
     def compare_teasers(self, edition: Edition) -> dict:
@@ -108,6 +136,7 @@ def main():
     parser.add_argument("--teasers", action="store_true")
     parser.add_argument("--require-fields", action="store_true")
     parser.add_argument("--require-ranges", action="store_true")
+    parser.add_argument("--require-scenes", action="store_true")
     parser.add_argument("--copy-mode", choices=("shadow", "native"))
     parser.add_argument("--serve", action="store_true", help="serve MCP over stdio instead of one JSON run")
     args = parser.parse_args()
@@ -118,7 +147,8 @@ def main():
 
         server = FastMCP("OpenMIB local checks")
         hints = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
-        for tool in (hooks.verify_edition, hooks.inspect_shot, hooks.compare_teasers, hooks.check_smoke):
+        for tool in (hooks.verify_edition, hooks.inspect_scene, hooks.inspect_shot,
+                     hooks.compare_teasers, hooks.check_smoke):
             server.add_tool(tool, annotations=hints)
         server.run(transport="stdio")
         return 0

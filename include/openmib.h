@@ -65,6 +65,17 @@ const char *om_walk_shot(const uint8_t *data, size_t length, size_t id_offset,
                          size_t limit, om_shot_layout *out, om_visit_range visit, void *context);
 
 typedef struct {
+    size_t entry_list, entry_count, shots_end, light_list, light_count, end;
+    uint32_t initial; /* Starting shot on its parent scene, zero elsewhere */
+} om_scene_layout;
+
+/* Use the level index from these bytes. Check the counted series immediately
+   before and after the shots, including each shot boundary. The earlier scene
+   payload is opaque. The same visitor and output rules as om_walk_shot apply. */
+const char *om_walk_scene(const uint8_t *data, size_t length, const om_index *index,
+                          size_t ordinal, om_scene_layout *out, om_visit_range visit, void *context);
+
+typedef struct {
     size_t width, height, palette_differences;
     size_t counts[2][2]; /* [RGB differs][index differs], excluding padding */
 } om_bitmap_result;

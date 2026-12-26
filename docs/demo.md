@@ -22,7 +22,7 @@ Ten shot identifiers are shared in the same relative order. The demo alone index
 
 In the compiled demo the 12-byte prefix at 280282 gives ID 1149, scene 114 and flags 1. The camera starts at **281345**. Seven numbers from the surviving Italian camera directive, converted to binary32, match all seven corresponding words. Inserting the observed up vector `(0, 1, 0)` predicts the entire 40-byte block. The following byte at 281385 is zero, consistent with the absence of an active `brain` directive. The other ten demo shots share their parent, flags, ten camera words and following marker with both retail levels.
 
-The [native reader](format.md#shot-details) finds this block independently of the text file. Run with `--sources` to check the script prediction. This comparison covers particular fields. The structural check below locates the enclosing records. The lookup path that the demo actually resolves and the sequence seen by a player need separate evidence.
+The [native reader](format.md#shot-details) finds this block independently of the text file. Run with `--sources` to check the script prediction. This comparison covers particular fields. The structural check below locates the enclosing records. The [playback test](#what-happened-by-the-van) supplies separate evidence for the resource lookup and the screen seen by the player.
 
 ## The turn in shot 1141
 
@@ -40,9 +40,13 @@ The trigger names and messages below come from [walking the records](shot-layout
 
 Within each pair of **85-byte scene-manager messages**, only byte 81 differs, using zero-based offsets. It is the low byte of the final four-byte shot number. The demo contains 0x7D and retail contains 0x76 there. The corresponding source messages are commented out on lines 285 and 286 and active on lines 259 and 264. This comparison concerns these two messages. The enclosing triggers also differ in script count and other contents. In particular, the demo's own shot 1149 still contains a trigger *named* `SHOT1142`. Finding a label alone would have been misleading.
 
-Shot 1149 itself runs from its ID at 280282 to byte 281386, end excluded. It contains four scripts, eight command records, one trigger and two 2D objects. One animation frame contains a script at [281029, 281215). Its message 805 at 281122 names `GIGAWATT.AVI`. The second object contains a cel record at [281240, 281269) with the name `DEMO1.BMP` at 281244. The editable file also has these two references on lines 51 and 31 respectively. These observations narrow the references to particular records. We have not watched this demo execute either operation.
+Shot 1149 itself runs from its ID at 280282 to byte 281386, end excluded. It contains four scripts, eight command records, one trigger and two 2D objects. One animation frame contains a script at [281029, 281215). Its message 805 at 281122 names `GIGAWATT.AVI`. The second object contains a cel record at [281240, 281269) with the name `DEMO1.BMP` at 281244. The editable file also has these two references on lines 51 and 31 respectively. These observations narrow the references to particular records. The playback setup contained the bitmap and lacked the movie.
 
 Of the ten shared New York shots, **1102, 1103, 1111, 1131 and 1191** have identical bytes from ID to reader return in the demo and each retail edition. The other five differ despite the matching camera fields. The demo's 1091 entry script is empty. Retail adds a 53-byte command.
+
+## A retained entry for scene 116
+
+The 558 bytes from the end of 1149 to the next scene tag contain two zero bytes and a counted list of eight lights. The same 558 bytes follow 1142 in retail. The [scene reader](scene-layout.md) checks all seven shared New York scenes. Both the entry-position lists and the light lists match byte for byte. That includes an entry in scene 114 for **scene 116**, which exists in the retail level and is missing from the demo. This record does not prove that the demo can reach 116.
 
 ## Ten extra volume controls
 
@@ -63,7 +67,7 @@ We get **489 distinct matches**. There are 400 under Art, 64 under Audio, seven 
 | `GIGAWATT.AVI` | 15927050–16708825 | 41982 | `Movies\Gigawatt.avi` |
 | `MIB.EXE` | 17540078–17724221 | 42256 | `MiBDemo.exe` |
 
-The installer would place the teaser in the same relative directory as both retail copies. Seeing that destination does not prove which bitmap the running game opens.
+The installer places the teaser in the same relative directory as both retail copies. The playback test below also recorded the file that the demo opened.
 
 The ZIP directory timestamps put the bitmap on 2 October 1997, the New York level on 6 October and the executable on 7 October. These are DOS times with no time zone. Keep them distinct from the PE timestamp and the catalogue date.
 
@@ -94,13 +98,37 @@ All three files are 308,278 bytes with identical first 54 bytes. The two retail 
 
 These are direct, unscaled comparisons. The portable C reader accounts for row padding and storage order and ignores the reserved byte of a palette entry. A separate Pillow decode agreed with all four counts. The smaller set of 535 matching positions does not imply shared artwork. [The Shot They Left on the Disc](https://richard-pemberton-research.darkahn.chatgpt.site/research/the-shot-they-left-on-the-disc) includes a local browser check for owners of both files.
 
+## What happened by the van
+
+A separate [Hidden Palace playback test](https://hiddenpalace.org/w/index.php?title=Men_in_Black:_The_Game_%28Oct_7%2C_1997_demo%29&oldid=184381) used the original October demo executable under Wine 10.0 and cnc-ddraw 7.1 on a 640 × 480 Xvfb display. Walking toward the front of the van after climbing out of the dumpster brought up the congratulations screen. The red health bar remained visible. The file trace showed a failed `Art\NewYork\DEMO1.BMP` lookup followed by a successful open in `Art\Common`. This explains how the game found the file in this setup. The old script's choice of path remains unexplained.
+
+A replay from an alley save produced the same PNG digest after the graphics libraries and palette were moved to their installer destinations. The replay used 485 of the 489 resolved files. All 485 matched the recorded sizes and CRCs, including 62 matches from local discs. `DXTEST.EXE`, `11110201.WAV`, `GIGAWATT.AVI` and `PUB.AVI` were absent. This leaves the movie sequence, sound and complete installation untested. Neither the OpenMIB reader nor the retail recompilation produced the demo screenshots.
+
+We checked the full-resolution alley, ending and retail montage PNGs against the local bitmaps. The montage matches all 307,200 retail pixels. The captured ending matches **301,644** demo pixels and **525** retail pixels. That last figure compares a displayed frame with the retail disc, while 535 compares the two original files.
+
+| Change from the demo bitmap to the captured ending | Pixels |
+| --- | ---: |
+| Every use of palette index 247 changed from RGB (160, 160, 164) to (162, 150, 126) | 4,338 |
+| Changes in the health bar, each matching the alley screenshot at that position | 1,196 |
+| Other differences in the first four rows, cause unknown | 22 |
+| **Total changed** | **5,556** |
+
+The health bar occupies x = 7–134 and y = 6–15. The remaining 22 changes fall within x = 450–470 and y = 0–3. Coordinates are inclusive from the upper left. This partitions the measured changes without assigning the residual pixels to a particular rendering operation.
+
+The optional [frame checker](../tools/ending_evidence.py) uses Python with Pillow. Supply both local bitmaps and the original PNGs for the alley, ending and retail montage linked from the cited revision. Resized gallery thumbnails and re-encoded files will fail the SHA-256 checks. The checker does no downloading and writes only counts and digests to standard output.
+
+```sh
+python3 -B tools/ending_evidence.py --demo "$DEMO_BMP" --retail "$RETAIL_BMP" \
+  --alley "$ALLEY_PNG" --ending "$ENDING_PNG" --montage "$MONTAGE_PNG"
+```
+
 ## Which demo was examined
 
 The [Apaja catalogue](https://apajalista.net/id?id=34904) dates the multipart MBnet entry to **8 October 1997**. It explicitly labels its current file an alternative from the *Komputer for Alle* 1998-07 disc. That provenance matters. Equivalence to the original six-part download remains unproven.
 
 The installer is named `mibdemo.exe`. The internal executable is `MIB.EXE`, 419,840 bytes, with fixed file version 1.0.0.26, a PE timestamp of 1997-10-07 04:58:02 UTC and entry point 0x00443C60. It imports 83 RWL21 ordinals. The two inspected RenderWare DLLs match both retail editions by SHA-256. Seven compiled data files report 1.00.26. The plainclothes player file `AGENTJNY.BIN` still reports **1.00.22**.
 
-We read the ZIP directory and selected members by byte range, checked member CRCs and recorded [individual SHA-256 values](../data/demo.json). The readme identifies a SouthPeak demo. We did not verify a whole-installer checksum, install or execute the demo, or observe its ending. The Windows retail host's `--demo` mode is a separate test. The offsets and names above establish a static correspondence. They do not establish a byte-for-byte recompilation of the surviving script.
+We read the ZIP directory and selected members by byte range, checked member CRCs and recorded [individual SHA-256 values](../data/demo.json). The readme identifies a SouthPeak demo. The complete installer checksum remains unverified. The Windows retail host's `--demo` mode is separate from the Wine playback above. The correspondence between fields does not establish a byte-for-byte recompilation of the surviving script.
 
 ## Reproduce the comparison
 
@@ -111,7 +139,7 @@ python3 -B tools/verify.py --probe "$PROBE" --root "$IT" --sources "$IT" --demo 
 python3 -B tools/verify.py --probe "$PROBE" --root "$EN" --sources "$IT" --demo "$DEMO" --json
 ```
 
-Omit `--sources` to compare the compiled data alone. The verifier checks the level graph, teaser filename interval, data revisions, standalone IDs, the two DLLs and, when supplied, both trigger blocks, the source comment and the shot file. The JSON includes `demo.branch` for the target changes, message offsets, identical bodies and options comparison. For the image comparison, include the twelfth input `DEMO1.BMP` in the demo folder or use the same installer. Keep the retail `Art/Common` tree intact. The verifier checks both file digests and sends the two BMPs to the C reader over standard input. It compares the full result to the [pinned table](../data/demo.json).
+Omit `--sources` to compare the compiled data alone. The verifier checks the level graph, teaser filename interval, data revisions, standalone IDs, the two DLLs and, when supplied, both trigger blocks, the source comment and the shot file. The JSON includes `demo.scene_layout` for the entry and light lists and `demo.branch` for the target changes, message offsets, identical bodies and options comparison. For the image comparison, include the twelfth input `DEMO1.BMP` in the demo folder or use the same installer. Keep the retail `Art/Common` tree intact. The verifier checks both file digests and sends the two BMPs to the C reader over standard input. It compares the full result to the [pinned table](../data/demo.json).
 
 ```sh
 python3 -B tools/verify.py --probe "$PROBE" --root "$IT" --demo "$DEMO" --teasers --json
