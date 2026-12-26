@@ -16,7 +16,39 @@ Ten shot identifiers are shared in the same relative order. The demo alone index
 
 1. In the demo's `NEWYORK.MIB`, the shot tag is at byte **280281**. Its four-byte ID starts at 280282. The next indexed scene tag is at 281944. Inside that interval the filenames `GIGAWATT.AVI` and `DEMO1.BMP` start at 281163 and 281244. All positions are zero-based.
 2. In the [Italian retail source material](disc-research.md), line 12 of `Data/NewYork/114.scn` comments out the link to `1149.sht`. That file still declares shot 1149 and names `Demo1.bmp`. Vespera [documented the abandoned shot](https://github.com/CodaLilitari/mib-recomp/blob/3963467152f9a5cbca0f23337156df0b8ec4675f/docs/dev-leftovers.md#L113). The actual demo binary supplies independent evidence that this ID shipped in a playable build.
-3. Both retail New York indexes omit the ID. Neither level file contains the bitmap filename. The Italian script names an Art/NewYork path. On both retail discs the bitmap is in Art/Common. That path discrepancy remains unresolved.
+3. Both retail New York indexes omit the ID. Neither level file contains the bitmap filename. The Italian script names an Art/NewYork path. On both retail discs the bitmap is in Art/Common. The installer metadata below resolves the demo destination. The reason for the script’s different path remains open.
+
+## Beyond a shared filename
+
+In the compiled demo the 12-byte prefix at 280282 gives ID 1149, scene 114 and flags 1. The camera starts at **281345**. Seven numbers from the surviving Italian camera directive, converted to binary32, match all seven corresponding words. Inserting the observed up vector `(0, 1, 0)` predicts the entire 40-byte block. The following byte at 281385 is zero, consistent with the absence of an active `brain` directive. The other ten demo shots share their parent, flags, ten camera words and following marker with both retail levels.
+
+The [native reader](format.md#shot-details) finds this block independently of the text file. Run with `--sources` to check the script prediction. This comparison covers particular fields. The rest of the shot, the art path that the demo actually resolves, and the sequence seen by a player need separate evidence.
+
+## The installer supplies the missing folders
+
+The magazine copy's central ZIP directory lists **515 names** and no folders. An unnamed local record starts at installer byte 28241, before the first listed member. Its 30-byte header declares 9,828 bytes of raw DEFLATE data. The result is 44,932 bytes with CRC-32 `d59b134b`. The [setup checker](../tools/demo_setup.py) verifies the record, the directory and the inflated metadata by SHA-256, then checks each proposed destination independently of the spelling of its filename.
+
+For each printable, zero-terminated `%MAINDIR%\` path at position P in the inflated data, read two little-endian 32-bit offsets at P−40 and P−36. Add **141549**, the local header position of `W32INST.DLL`, to each. The resulting range must begin at a member's local header and end at the next physical header. Also match the DOS date at P−32, time at P−30 and uncompressed length at P−28 against that same member. A path without this evidence earns no mapping.
+
+We get **489 distinct matches**. There are 400 under Art, 64 under Audio, seven under Data, seven under DLLs, six under Movies and five at the root. Exactly one basename changed after ignoring case. The archive's `MIB.EXE` maps to **MiBDemo.exe**.
+
+| Archive name | Range in installer, end excluded | Path position in setup data | Destination relative to main folder |
+| --- | --- | ---: | --- |
+| `DEMO1.BMP` | 3075496–3162567 | 25256 | `Art\Common\Demo1.bmp` |
+| `NEWYORK.MIB` | 12764485–12786434 | 41037 | `Data\NEWYORK.mib` |
+| `GIGAWATT.AVI` | 15927050–16708825 | 41982 | `Movies\Gigawatt.avi` |
+| `MIB.EXE` | 17540078–17724221 | 42256 | `MiBDemo.exe` |
+
+The installer would place the teaser in the same relative directory as both retail copies. Seeing that destination does not prove which bitmap the running game opens.
+
+The ZIP directory timestamps put the bitmap on 2 October 1997, the New York level on 6 October and the executable on 7 October. These are DOS times with no time zone. Keep them distinct from the PE timestamp and the catalogue date.
+
+```sh
+python3 -B tools/demo_setup.py --installer "$DEMO_INSTALLER"
+python3 -B tools/demo_setup.py --ranges "$LOCAL_PREFIX" "$LOCAL_SUFFIX"
+```
+
+Use either the 17,789,266-byte local installer or its first 38,099 bytes and final 29,789 bytes. Longer prefix and suffix samples work if they include the true endpoints. The checker reads only bytes [28241, 38099) and [17759477, 17789266). It never executes setup, uses the target names as local paths or validates the entire installer. The separate member checks below verify the selected file contents.
 
 ## Two different teaser pictures
 

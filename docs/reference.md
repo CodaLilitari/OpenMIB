@@ -1,51 +1,53 @@
-# Comparing the native index with mib-recomp
+# Comparing native reads with mib-recomp
 
-The probe has no runtime dependency on the original executable. This optional Linux procedure is for testing against an existing, independently built [mib-recomp reference](https://github.com/CodaLilitari/mib-recomp/tree/3963467152f9a5cbca0f23337156df0b8ec4675f). The observed pcrecomp revision was `0498c7fa5c2ddfbdca7243185c75f9be851d62bd`.
+The portable library runs without an executable. These optional Linux x86-64 tests use an existing [mib-recomp build at 909dd91](https://github.com/CodaLilitari/mib-recomp/tree/909dd91ec0710d7fd84e41483acac70a36cf2197) and pcrecomp revision `0498c7fa5c2ddfbdca7243185c75f9be851d62bd`. Keep the reference, toolkit, original files, generated objects and all outputs in separate external locations. Never mix editions.
 
-## Select a known reference
+## Select the reference
 
-Keep each edition in a separate external build tree. The reference's catalog step at this revision can reuse artifacts from another edition. Compare the root executable SHA-256 with the cached rebased executable before using it. Check the actual startup dispatch count and entry point too. A reported edition name or successful Windows dry run alone is insufficient.
+Use a clean, FFmpeg-enabled build and a disposable installation for each edition. The original ID-only comparison used [3963467](https://github.com/CodaLilitari/mib-recomp/tree/3963467152f9a5cbca0f23337156df0b8ec4675f). That earlier revision could reuse cached artifacts across editions. Compare the hash of the root executable against the cached input and the [edition manifest](../data/editions.json) before linking. Check the actual dispatch count and entry point too.
 
-| PC 1.00 | Dispatch entries | Startup | Scene_Read | Shot_Read |
-| --- | ---: | --- | --- | --- |
-| Italian | 8,948 | 0x00445480 | 0x00442D80 | 0x00405D60 |
-| UK English | 8,941 | 0x00445390 | 0x00442CA0 | 0x00405D60 |
+| PC 1.00 | Dispatch entries | Startup | Scene_Read | Shot_Read | CRT_srand |
+| --- | ---: | --- | --- | --- | --- |
+| Italian | 8,948 | 0x00445480 | 0x00442D80 | 0x00405D60 | 0x00444850 |
+| UK English | 8,941 | 0x00445390 | 0x00442CA0 | 0x00405D60 | 0x00444770 |
 
-Symbol attribution comes from Vespera's [Italian](https://github.com/CodaLilitari/mib-recomp/blob/3963467152f9a5cbca0f23337156df0b8ec4675f/symbols/mib-it-1.00.csv) and [English](https://github.com/CodaLilitari/mib-recomp/blob/3963467152f9a5cbca0f23337156df0b8ec4675f/symbols/mib-en-1.00.csv) maps. Only the optional observer uses these addresses.
+Credit for the named functions goes to Vespera's [Italian](https://github.com/CodaLilitari/mib-recomp/blob/909dd91ec0710d7fd84e41483acac70a36cf2197/symbols/mib-it-1.00.csv) and [English](https://github.com/CodaLilitari/mib-recomp/blob/909dd91ec0710d7fd84e41483acac70a36cf2197/symbols/mib-en-1.00.csv) maps. The roles of the two additional addresses 0x00411BA0 and 0x004031A0 are observations from this comparison. The optional adapter assumes the same little-endian guest layout, calling convention and mapped guest memory. Keep the demo outside these address maps.
 
-## Observe without replacing either routine
+## Run an observer
 
-The following Bash example requires the objects from a clean, FFmpeg-enabled Linux build of the reference and the two scripts written by its smoke suite with an explicit output directory. Use absolute paths. Set `OM` to this checkout, `OBJ` to that build's obj folder, `SCRIPTS` to its smoke output, `GAME` to a disposable copy of the corresponding installation and `PROBE` to the built native probe. Use fresh scratch space outside Git. Select the edition explicitly.
+Use absolute paths. `OM` is this checkout, `OBJ` the selected reference's `build-linux/obj`, `PCRECOMP` the pinned toolkit root and `GAME` a disposable installation. `PROBE` points to the CMake-built probe. `SCRIPTS` is a finished smoke suite directory with the reference's generated scripts. Set `edition` to `it` or `en`. The link helper uses GCC, pkg-config, SDL2, SDL2_ttf and the same FFmpeg libraries as the reference.
 
 ```bash
 set -eu
 out=$(mktemp -d)
-case "$edition" in
-  en) flag=OM_EN; scene=00442CA0 ;;
-  it) flag=OM_IT; scene=00442D80 ;;
-  *) exit 2 ;;
-esac
-gcc -std=c11 -D"$flag" "$OM/tools/trace.c" "$OBJ"/{hle_,gen_,runtime_}*.o \
-  -Wl,--wrap=sub_"$scene" -Wl,--wrap=sub_00405D60 \
-  -Wl,--wrap=sub_004114E0 -Wl,--wrap=read \
-  -Wl,--wrap=hle_gdi_surface_dc -Wl,--wrap=hle_gdi_release_dc \
-  -Wl,--wrap=hle_gdi_make_dib -Wl,--wrap=hle_dd_frame \
-  $(pkg-config --libs sdl2 SDL2_ttf libavcodec libavformat libavutil libswscale libswresample) \
-  -lpthread -lm -ldl -o "$out/observed"
+bash "$OM/tools/link_reference.sh" "$edition" observe "$OBJ" "$PCRECOMP" "$out/observe"
 export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
 for part in part1 part2; do
-  timeout 110 "$out/observed" --game-dir "$GAME" --skip-movies --headless \
+  mkdir "$out/$part-saves" "$out/$part-caps"
+  timeout 110 "$out/observe" --game-dir "$GAME" --skip-movies --headless \
     --save-dir "$out/$part-saves" --capture-dir "$out/$part-caps" --lang en \
     --script "$SCRIPTS/$part.script" --max-sec 95 > "$out/$part.trace" 2>&1
 done
 python3 -B "$OM/tools/verify.py" --root "$GAME" --probe "$PROBE" \
-  --traces "$out/part1.trace" "$out/part2.trace"
+  --traces "$out/part1.trace" "$out/part2.trace" --require-fields
 ```
 
-The wrappers let the real readers run. When the same receiver enters `Numbered_Read` at `0x004114E0`, the observer reads the stream pointer at ESP + 4. The buffer descriptor at stream + 0x12C gives its base and cursor. The latest matching POSIX read gives the file position immediately after the fill and the actual byte count. Subtracting that count and adding the cursor displacement gives the ID position before consumption. The observer records the assigned ID at receiver + 0x10 immediately after the numbered read, before any nested shot. A missing fill produces a failing observation.
+## What the observer measures
 
-For example, New York's first scene ID 109 was read at byte 101239 and its first shot ID 1091 at byte 101486. Each is one byte past the tag reported by the C level index. Standalone shots 9000, 9800 and 9805 have no tag and their IDs begin at byte 128.
+The [observer](../tools/trace.c) delegates every call. At `Numbered_Read` (0x004114E0) on the same receiver, the stream argument is at ESP + 4. The descriptor at stream + 0x12C gives a base and cursor. The latest matching POSIX read gives the position after the fill and the number of bytes actually supplied. Subtract the latter and add the cursor displacement to recover the file position before consuming the ID. A missing fill is a failed observation.
 
-The test requires a matching dispatch count and entry point, the click to start, three initial shot reads per run, the expected ordered level reads, exact reader sequences and a normal script stop. The first route yielded 145 entries after startup. The second yielded 170. Each includes 12 scene and 19 shot entries for New York. The observed number of level-reader entries is therefore 91 + 193 + 31 = 315 per edition.
+The assigned ID comes from receiver + 0x10. In `Shot_Read`, calls through 0x00411BA0 assign the parent at +0x1C, flags at +0x18 and ten camera words at +0x10C through +0x130. The wrapper checks widths, actual values and cursor movement. It tracks the one-byte marker after the camera and the cursor on return. It deliberately skips operations on unrelated destinations inside the variable length lists.
 
-The verifier rejects missing values, swapped shots, wrong IDs, off-by-one offsets, old order-only logs and watchdog exits. The original analysis used two scripts from the pinned revision. These results cover the observed ID assignments and positions. Remaining fields, rendering, timing, sound and the full effects of either reader remain unverified. The observer assumes the little-endian Linux reference and these two pinned object layouts.
+| New York example | File position, both retail editions |
+| --- | ---: |
+| Scene ID 109 | 101239 |
+| Shot ID 1091 | 101486 |
+| Parent 109 | 101490 |
+| Flags 1 | 101494 |
+| After prefix | 101498 |
+| Camera | 110337 |
+| After marker | 110378 |
+
+Embedded IDs start one byte past the tag reported in the index. Standalone 9000, 9800 and 9805 start at byte 128. The two routes record 145 and 170 level IDs including a second pass through New York. This gives 91 scenes + 193 shots + 31 repeated IDs = 315 per edition. There are six more standalone startup reads. Shot field totals are 102 and 116 including the startup reads.
+
+The strict verifier requires the expected edition, start click, three startup records, ordered level and reader sequences, field values, positions and a normal stop. It rejects missing values, swapped records, one-bit camera differences, inconsistent ends, bad copy summaries and watchdog exits. Omitting `--require-fields` allows legacy ID-only observations. Any body or copy receipt triggers the full field check. See the [native experiment](native-reads.md) for the two later test modes.

@@ -3,18 +3,23 @@
    delegate to the originals and leave guest registers and memory alone. */
 #include <errno.h>
 #include <inttypes.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/types.h>
 #include <unistd.h>
 
-extern uint8_t *g_mem_base;
+extern ptrdiff_t g_mem_base;
 extern uint32_t g_ecx, g_esp;
+
+static const uint8_t *guest(uint32_t address) {
+    return (const uint8_t *)((uintptr_t)g_mem_base + address);
+}
 
 static uint32_t word(uint32_t address) {
     uint32_t value;
-    memcpy(&value, g_mem_base + address, sizeof value);
+    memcpy(&value, guest(address), sizeof value);
     return value;
 }
 
@@ -49,42 +54,105 @@ static int64_t id_offset(uint32_t stream) {
     uint32_t base = word(buffer), cursor = word(buffer + 4);
     for (unsigned i = 0; i < HISTORY; ++i) {
         const struct fill *f = &fills[(next_fill - 1 - i) % HISTORY];
-        if (f->base != g_mem_base + base) continue;
+        if (f->base != guest(base)) continue;
         if (f->start < 0 || cursor < base || cursor - base > f->size) return -1;
         return f->start + (cursor - base);
     }
     return -1;
 }
 
-/* Report the value just assigned by Numbered_Read. Waiting for the entire
-   scene reader to return would put its nested shots ahead of their scene. */
-static _Thread_local const char *pending;
-static _Thread_local uint32_t receiver;
+/* Track only the current reader. A scene contains multiple nested shots. */
+typedef struct {
+    const char *kind;
+    uint32_t object, stream, id, parent, flags, camera[10], tail;
+    int64_t start, cursor, prefix_end, camera_start, after_tail;
+    unsigned stage;
+    int shot;
+} observation;
+static _Thread_local observation *active;
+
+static void check(int ok, const char *message) {
+    if (!ok) fprintf(stderr, "[openmib] invalid %s\n", message);
+}
+
+/* Report the assigned value before any nested shot enters. */
 extern void __real_sub_004114E0(void);
 void __wrap_sub_004114E0(void) {
-    const char *kind = pending;
-    if (!kind || receiver != g_ecx) {
+    observation *r = active;
+    if (!r || r->stage || r->object != g_ecx) {
         __real_sub_004114E0();
         return;
     }
-    pending = NULL;
-    uint32_t object = g_ecx;
-    int64_t offset = id_offset(word(g_esp + 4));
+    r->stream = word(g_esp + 4);
+    r->start = id_offset(r->stream);
     __real_sub_004114E0();
     int saved = errno;
+    r->cursor = id_offset(r->stream);
+    check(r->start >= 0 && r->cursor == r->start + 4, "ID cursor");
+    r->id = word(r->object + 0x10);
+    r->stage = 1;
     fprintf(stderr, "[openmib] %s id=%" PRIu32 " offset=%" PRId64 "\n",
-            kind, word(object + 0x10), offset);
+            r->kind, r->id, r->start);
+    errno = saved;
+}
+
+/* Record actual destinations and cursor motion. Other reads process variable
+   length lists between the prefix and the camera. Do not infer their sizes. */
+extern void __real_sub_00411BA0(void);
+void __wrap_sub_00411BA0(void) {
+    observation *r = active;
+    if (!r || !r->shot || !r->stage || r->stage > 13 || r->stream != g_ecx) {
+        __real_sub_00411BA0();
+        return;
+    }
+    uint32_t dest = word(g_esp + 4), bytes = word(g_esp + 8);
+    unsigned s = r->stage;
+    uint32_t offset = s == 1 ? 0x1cu : s == 2 ? 0x18u : 0x10cu + (s - 3u) * 4u;
+    if (s != 13 && dest != r->object + offset) {
+        __real_sub_00411BA0();
+        return;
+    }
+    int64_t before = id_offset(r->stream);
+    __real_sub_00411BA0();
+    int saved = errno;
+    int64_t end = id_offset(r->stream);
+    check(bytes == (s == 13 ? 1u : 4u) && before >= 0 && end == before + bytes,
+          "field width or cursor");
+    check(s == 3 ? before >= r->cursor : before == r->cursor, "field order");
+    if (s == 1) r->parent = word(dest);
+    else if (s == 2) {
+        r->flags = word(dest);
+        r->prefix_end = end;
+    }
+    else if (s == 13) {
+        r->tail = *guest(dest);
+        r->after_tail = end;
+    } else {
+        if (s == 3) r->camera_start = before;
+        r->camera[s - 3] = word(dest);
+    }
+    r->cursor = end;
+    r->stage++;
     errno = saved;
 }
 
 static void observe(const char *kind, void (*reader)(void)) {
-    pending = kind;
-    receiver = g_ecx;
+    observation *outer = active;
+    observation r = {.kind = kind, .object = g_ecx, .shot = !strcmp(kind, "shot")};
+    active = &r;
     reader();
-    if (pending) {
-        fprintf(stderr, "[openmib] missing %s\n", pending);
-        pending = NULL;
+    int saved = errno;
+    active = outer;
+    check(r.stage == (r.shot ? 14u : 1u), kind);
+    if (r.shot && r.stage == 14) {
+        fprintf(stderr, "[openmib] body id=%" PRIu32 " parent=%" PRIu32
+                " flags=%" PRIu32 " prefix_end=%" PRId64 " camera=%" PRId64 " words=",
+                r.id, r.parent, r.flags, r.prefix_end, r.camera_start);
+        for (unsigned i = 0; i < 10; ++i) fprintf(stderr, "%08" PRIx32, r.camera[i]);
+        fprintf(stderr, " tail=%" PRIu32 " after=%" PRId64 " end=%" PRId64 "\n",
+                r.tail, r.after_tail, id_offset(r.stream));
     }
+    errno = saved;
 }
 
 #define OBSERVE(function, name)                                        \

@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Link an optional Linux x86-64 experiment from an existing reference build.
+set -euo pipefail
+if [[ $# != 5 ]]; then
+    echo "Usage: bash link_reference.sh {it|en} {observe|shadow|native|fixed-shadow|fixed-native} OBJ PCRECOMP OUTPUT" >&2
+    exit 2
+fi
+root=$(cd "$(dirname "$0")/.." && pwd -P)
+case $1 in
+    it) flag=OM_IT; scene=00442D80; seed=00444850 ;;
+    en) flag=OM_EN; scene=00442CA0; seed=00444770 ;;
+    *) echo "Choose it or en." >&2; exit 2 ;;
+esac
+mode=$2
+obj=$(realpath -e "$3")
+chain=$(realpath -e "$4")
+out=$(realpath -m "$5")
+if [[ $out == "$root"/* || -e $5 || -L $5 || ! -d $(dirname "$out") ]]; then
+    echo "Choose a fresh file in an existing external build directory." >&2
+    exit 2
+fi
+extra=()
+case "$mode" in
+    observe) ;;
+    shadow|native|fixed-shadow|fixed-native)
+        kind=${mode#fixed-}
+        extra+=("-DOM_${kind^^}" -isystem "$chain/runtime/recomp32"
+                "$root/tools/buffer_bridge.c" "$root/src/stream.c"
+                -Wl,--wrap=sub_004031A0 -Wl,--wrap=_exit)
+        if [[ $mode == fixed-* ]]; then
+            extra+=(-DOM_TEST_CLOCK "-Wl,--wrap=sub_$seed" -Wl,--wrap=clock_gettime
+                    -Wl,--wrap=hle_mono_ns "$root/tools/replay_clock.c")
+        fi
+        ;;
+    *) echo "Unknown mode." >&2; exit 2 ;;
+esac
+libs=$(pkg-config --libs sdl2 SDL2_ttf libavcodec libavformat libavutil libswscale libswresample)
+read -r -a libraries <<< "$libs"
+gcc -std=gnu11 -O2 -g -Wall -Wextra -Werror "-D$flag" -I"$root/include" \
+    "$root/tools/trace.c" "${extra[@]}" "$obj"/{hle_,gen_,runtime_}*.o \
+    "-Wl,--wrap=sub_$scene" -Wl,--wrap=sub_00405D60 -Wl,--wrap=sub_004114E0 \
+    -Wl,--wrap=sub_00411BA0 -Wl,--wrap=read -Wl,--wrap=hle_gdi_surface_dc \
+    -Wl,--wrap=hle_gdi_release_dc -Wl,--wrap=hle_gdi_make_dib -Wl,--wrap=hle_dd_frame \
+    "${libraries[@]}" -lpthread -lm -ldl -o "$out"

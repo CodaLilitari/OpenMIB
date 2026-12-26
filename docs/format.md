@@ -21,17 +21,33 @@ Offsets are zero-based. All multibyte integers in this index are unsigned little
 | Four bytes before the first matching scene tag | Number of scenes |
 | Scene tag 0x2A | Four-byte scene ID follows the tag |
 | Four bytes before the first shot tag in each scene | Number of shots in that scene |
-| Shot tag 0x2C | Shot ID, parent scene ID and a field observed as 1, 5 or 7, each four bytes |
+| Shot tag 0x2C | Shot ID, parent scene ID and a flags word observed as 1, 5 or 7, each four bytes |
 
 A byte search for scene tags alone gives false matches in unrelated payloads. The indexer first admits shot groups whose four-digit IDs divided by ten identify their parent. For each new group it checks for a unique matching scene marker since the previous group's last shot. It then checks declared counts, uniqueness, order and inclusion of the starting shot. The reader caps the input at 16 MiB, 128 scenes and 512 shots. These bounds and the tag search are specific to the two retail editions and the measured New York demo.
 
 This is a structural index. It skips variable-length bodies, so arbitrary corruption or truncation outside the indexed fields can go undetected in single-file mode. Use the pinned verifier to establish exact file identity. Treat other revisions as unmeasured.
 
+## Shot details
+
+`openmib-probe --details FILE` reports an array of records for a Level or standalone Shot. `id`, `parent` and `flags` occupy the 12 bytes beginning at the ID. `prefix_end` is the next position. The `camera` offset points at ten little-endian binary32 values. `words` reports their raw unsigned bits. `tail` is the following byte. `after` is the first byte past that marker. All offsets are zero-based.
+
+| Flags | Active Italian shot files | Observed directives |
+| ---: | ---: | --- |
+| 1 | 162 | Neither of the two below |
+| 5 | 26 | `firstperson` |
+| 7 | 5 | `firstperson` and `nobackplane` |
+
+For the 193 linked shots, the presence of `firstperson` predicts bit 0x04 and `nobackplane` predicts 0x02. Every case sets 0x01, whose meaning remains unknown. No case isolates 0x02 without 0x04. These are correlations with script spelling. Rendering effects remain untested.
+
+There are 165 explicit cameras. Six script coordinates, the observed vector `(0, 1, 0)` and one final script scalar reproduce all ten words after single-precision conversion. The other 28 cases use nine positive zero words and a final −1. The next byte is one in exactly the 11 scripts with `brain`. In those cases the reference reader consumed more data before returning. A zero byte coincided with an immediate return at that position. We have not decoded the extra instructions.
+
+The C reader searches between the prefix and the next indexed shot tag, scene tag or file end. It accepts the unset pattern above or six finite coordinates followed by that vector and a positive scalar up to one. A zero or one marker must follow. Missing and multiple candidates fail. A unique match is still a heuristic because the intervening lists remain opaque. The [observer](reference.md) checks the actual destinations and cursor on both pinned retail editions. The [demo](demo.md) has static evidence only.
+
 ## Independent script comparison
 
 The Italian Data tree contains 733 text files in the selected families. There are 8 level manifests, 92 scenes, 228 shots, 384 DAT definitions or backups, 10 weapon definitions, 6 item definitions and 5 player definitions. The English Data tree contains none of those script families. The Italian release also contains an older release executable and a debug executable with C++ path strings. Paths help identify code and do not provide the corresponding source files.
 
-The verifier checks an aggregate digest over all 733 files. Its input is the sorted sequence of case-folded root-relative POSIX paths, each followed by a tab, its lowercase SHA-256, then LF. It only parses level, scene and shot declarations needed for the graph. It strips # comments, preserves order and reads identifiers from the files themselves. The 8 manifests reach 91 distinct scene files and 193 distinct shot files. The remaining files include standalone UI shots and unused material. Reachability here refers only to manifest links.
+The verifier checks an aggregate digest over all 733 files. Its input is the sorted sequence of case-folded root-relative POSIX paths, each followed by a tab, its lowercase SHA-256, then LF. It parses level, scene and shot declarations for the graph, then checks the shot directives above. It strips # comments, preserves order and reads identifiers from the files themselves. The 8 manifests reach 91 distinct scene files and 193 distinct shot files. The remaining files include standalone UI shots and unused material. Reachability here refers only to manifest links.
 
 Two historical directory names persist in the scripts. After an exact case-insensitive lookup fails, these are the only substitutions used.
 

@@ -10,6 +10,10 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import verify
+import shot_evidence
+import cross_load
+import compare_replay
+import demo_setup
 
 PROBE = Path(sys.argv.pop(1)).resolve()
 
@@ -83,6 +87,189 @@ class Bitmap(unittest.TestCase):
             for pair in ((a, b), (b, a)):
                 with self.assertRaisesRegex(ValueError, "bitmaps:"):
                     self.compare(*pair)
+
+
+class Details(unittest.TestCase):
+    prefix = struct.pack("<III", 4001, 400, 5)
+    active = struct.pack("<10fB", 11, -22, 33, 2, -3, -4, 0, 1, 0, .625, 1)
+    unset = struct.pack("<10fB", *([0] * 9), -1, 0)
+
+    def details(self, data):
+        return verify.inspect_payload(PROBE, "fixture", data, "--details")
+
+    def test_mixed_alignment_and_windows(self):
+        raw = level()
+        offsets = (77160, 77173, 77195)
+        for pos, camera in reversed(list(zip(offsets, (self.active, self.unset, self.active)))):
+            raw = raw[:pos+12] + b"opaque!" + camera + b"trail" + raw[pos+12:]
+        details = self.details(raw)
+        idx = json.loads(run(raw).stdout)
+        by_id = shot_evidence.validate(raw, idx, details)
+        self.assertEqual([r["flags"] for r in details], [1, 5, 7])
+        self.assertEqual(details[0]["camera"], 77160 + 19)
+        self.assertEqual(details[1]["words"][-1], 0xbf800000)
+        self.assertEqual(details[2]["words"][-1], 0x3f200000)
+        self.assertEqual(shot_evidence.summarize(by_id)["explicit_cameras"], 2)
+        self.assertEqual(shot_evidence.summarize(by_id)["brain_markers"], 2)
+        with self.assertRaisesRegex(ValueError, "no supported camera"):
+            self.details(raw.replace(self.unset, b"", 1))
+
+    def test_standalone_and_bad_windows(self):
+        data = header("Shot") + self.prefix
+        row, = self.details(data + self.active)
+        self.assertEqual((row["id"], row["prefix_end"], row["camera"], row["after"]),
+                         (4001, 140, 140, 181))
+        for bad in (header("Shot") + self.prefix[:11], data + self.active[:-1],
+                    data + self.active[:-1] + b"\2", data + self.active + self.unset,
+                    data + struct.pack("<I", 0x7f800000) + self.active[4:],
+                    data + self.active[:36] + struct.pack("<fB", -1, 0),
+                    data[:-4] + struct.pack("<I", 3) + self.active,
+                    data[:-8] + struct.pack("<II", 401, 1) + self.unset):
+            with self.assertRaises(ValueError):
+                self.details(bad)
+
+    def test_script_fields(self):
+        data = header("Shot") + self.prefix + self.active
+        idx, records = json.loads(run(data).stdout), self.details(data)
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "unit.sht"
+            source = ("firstPerson # test\n# nobackplane\nbrain test\n"
+                      "camera Example 11 -22 33 2 -3 -4 .625\n")
+            path.write_text(source)
+            self.assertIn(4001, shot_evidence.validate(data, idx, records, {4001: path}))
+            for old, new in [("# no", "no"), (".625", ".68"), ("brain", "#brain"),
+                             ("camera", "camera duplicate\ncamera"), (".625", "missing")]:
+                path.write_text(source.replace(old, new))
+                with self.assertRaises(ValueError):
+                    shot_evidence.validate(data, idx, records, {4001: path})
+
+    def test_body_trace_and_downgrade(self):
+        data = header("Shot") + self.prefix + self.active + b"more"
+        row, = self.details(data)
+        row["limit"] = len(data)
+        words = "".join(f"{u:08x}" for u in row["words"])
+        body = ("[openmib] body id=4001 parent=400 flags=5 prefix_end=140 "
+                f"camera=140 words={words} tail=1 after=181 end=185")
+        log = "\n".join(("[mib-host] Bound IATs: dispatch=8941",
+                         r"[mib-host] Booting C:\MiB.exe (0x00445390)",
+                         "[script] +1.00s click (140, 82)", r'[io] READ  "C:\DATA\UNIT.mib"',
+                         "[openmib] shot id=4001 offset=128", body,
+                         "[mib-host] Script completed after 3s"))
+
+        def compare(text):
+            return verify.compare_trace(text, "retail-en-1.00", {"unit": [("shot", 4001, 128)]},
+                                        ["unit"], [], {"unit": {4001: row}}, True)
+
+        self.assertEqual(compare(log)["verified_bodies"], 1)
+        for old, new in [(body, ""), (body, body + "\n" + body), ("parent=400", "parent=401"),
+                         ("flags=5", "flags=1"), ("prefix_end=140", "prefix_end=141"),
+                         ("camera=140", "camera=152"), (words, "0" * 80),
+                         ("after=181", "after=180"), ("end=185", "end=186"), ("tail=1", "tail=0")]:
+            with self.assertRaises(ValueError):
+                compare(log.replace(old, new))
+
+    def test_copy_receipts(self):
+        line = "[openmib-copy] summary mode=shadow calls=7 copied=7 bytes=15 fallback=0 mismatches=0"
+        self.assertEqual(shot_evidence.copy_report(line, "shadow")["calls"], 7)
+        self.assertIsNone(shot_evidence.copy_report(""))
+        for text in ("", line + "\n" + line, line.replace("=7", "=0"),
+                     line.replace("shadow", "native"), line.replace("fallback=0", "fallback=1"),
+                     line.replace("copied=7", "copied=6"), line.replace("mismatches=0", "mismatches=1")):
+            with self.assertRaises(ValueError):
+                shot_evidence.copy_report(text, "shadow")
+
+
+class Installer(unittest.TestCase):
+    def test_metadata_join_does_not_depend_on_basename(self):
+        layout = {100: ("A.BIN", 16, 8, 1), 140: ("B.BIN", 28, 8, 2)}
+        target = b"%MAINDIR%\\Folder\\renamed.bin\0"
+
+        def match(start=20, end=60, day=8, stamp=1, size=16):
+            data = struct.pack("<IIHHI", start, end, day, stamp, size) + bytes(24) + target
+            return demo_setup.match(data, layout, 80, 200)
+
+        row = match()["A.BIN"]
+        self.assertEqual(row["target"], target[:-1].decode("ascii"))
+        self.assertEqual((row["member_offset"], row["next_offset"]), (100, 140))
+        for bad in (match(start=21), match(end=61), match(day=3), match(stamp=4), match(size=12)):
+            self.assertFalse(bad)
+
+    def test_setup_guards(self):
+        with self.assertRaises(ValueError):
+            demo_setup.decode(bytes(demo_setup.END - demo_setup.BEGIN))
+        with self.assertRaises(ValueError):
+            demo_setup.directory(bytes(demo_setup.LENGTH - demo_setup.DIRECTORY))
+        self.assertFalse(demo_setup.match(b"%MAINDIR%\\TooEarly\0", {}, 0, 9))
+
+
+class Reload(unittest.TestCase):
+    LOG = r"""[mib-host] Bound IATs: dummy dispatch=8941
+[mib-host] Booting C:\MiB.exe (0x00445390)
+[script] +2.28s click (496, 80)
+[io] READ  "C:\SAVES\Save0000.MiB"
+[snap] load_preview -> preview.ppm
+[script] +3.68s click (496, 80)
+[io] READ  "C:\SAVES\Save0000.MiB"
+[snap] after_load -> game.ppm (colors=159, t=14s)
+[script] +11.80s keydown UP (0x26)
+[snap] after_load_walk -> walk.ppm (colors=183, t=16s)
+[mib-host] Script completed after 16s
+"""
+    REPORT = ("[openmib-copy] summary mode=native calls=4 copied=4 bytes=7 "
+              "fallback=0 mismatches=0\n")
+
+    def test_reload_checks(self):
+        self.assertIsNone(cross_load.check_log(self.LOG, None, "en"))
+        self.assertEqual(cross_load.check_log(self.LOG + self.REPORT, "native", "en")["calls"], 4)
+        for bad in (self.LOG.replace("8941", "8948"), self.LOG.replace("3.68s click", "3.68s skip"),
+                    self.LOG.replace("keydown UP", "keydown W"), self.LOG.replace("159", "15"),
+                    self.LOG.replace("READ", "WRITE"), self.LOG + self.REPORT,
+                    self.LOG + '[io] READ  "C:\\DATA\\NEWYORK.MIB"\n',
+                    self.LOG + '[io] READ  "C:\\DATA\\ARCTIC.MIB"\n',
+                    self.LOG + '[io] WRITE  "C:\\SAVES\\Save0000.MiB"\n',
+                    self.LOG.rsplit('[io] READ', 1)[0] + '[snap]' + self.LOG.split('[snap]', 2)[2]):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                cross_load.check_log(bad, None, "en")
+        with self.assertRaises(ValueError):
+            cross_load.check_log(self.LOG, "native", "en")
+
+    def test_capture_pixels(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a, b = Path(tmp) / "a.ppm", Path(tmp) / "b.ppm"
+            data = b"P6\n640 480\n255\n" + bytes(640 * 480 * 3)
+            a.write_bytes(data)
+            b.write_bytes(data[:-4] + b"\1\2\3\4")
+            self.assertEqual(cross_load.changed_pixels(a, b), 2)
+            b.write_bytes(data[:-1])
+            with self.assertRaises(ValueError):
+                cross_load.changed_pixels(a, b)
+
+    def test_save_provenance(self):
+        reads = "".join(f'[io] READ  "C:\\DATA\\{name}"\n'
+                        for name in ("NEWYORK.mib", "Arctic.MiB", "AGENTK.bin"))
+        text = self.LOG + reads + '[io] WRITE "C:\\SAVES\\Save0000.MiB"\n'
+        self.assertIsNone(cross_load.check_save(text, None, "en"))
+        for key in ("Arctic", "AGENTK", "WRITE"):
+            with self.assertRaises(ValueError):
+                cross_load.check_save(text.replace(key, "other"), None, "en")
+
+    def test_fixed_receipt(self):
+        text = "[openmib-clock] step_us=50 samples=7 order=0123456789abcdef ticks=3 seeded=1\n"
+        self.assertEqual(compare_replay.clock(text)["samples"], 7)
+        for bad in ("", text + text, text.replace("50", "11"), text.replace("ticks=3", "ticks=8"),
+                    text.replace("seeded=1", "seeded=0")):
+            with self.assertRaises(ValueError):
+                compare_replay.clock(bad)
+        left = {"frames": {"a": "abc"}, "clock": {"ticks": 3}, "reader": 1, "inputs": 1,
+                "copy": {"calls": 4, "bytes": 7, "mode": "shadow"}}
+        right = {**left, "copy": {**left["copy"], "mode": "native"}, "clock": {"ticks": 2}}
+        pair = compare_replay.comparison(left, right)
+        self.assertFalse(pair["same_clock_diagnostic"])
+        self.assertFalse(pair["different_images"])
+        right["frames"] = {"a": "xyz"}
+        self.assertEqual(compare_replay.comparison(left, right)["different_images"], ["a"])
+        with self.assertRaises(ValueError):
+            compare_replay.comparison(left, {**right, "frames": {"b": "abc"}})
 
 
 class Native(unittest.TestCase):

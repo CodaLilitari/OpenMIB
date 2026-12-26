@@ -2,27 +2,26 @@
 
 ## Current checkpoint
 
-The native data index, retail reference observer and local test tools are implemented. The standalone C11 library and probe build with GCC, Clang and MSVC x64. All synthetic tests passed on each compiler. Both edition reports agreed across all three builds. The opt-in reference logs came from Linux. Windows verified the native reader against those logs offline.
+The standalone C11 reader and probe build with GCC, Clang and MSVC x64. The 26 synthetic Python cases, stream tests and four smoke-report cases passed on all three build paths. Linux also exercised two mock guest adapters. The optional runtime work used Vespera’s recompilation on Linux x86-64. Windows reproduced the static and saved-trace results.
 
 | Boundary | Demonstrated | Still open |
 | --- | --- | --- |
-| Edition | Root executable, DLLs and 32 compiled inputs pinned independently | Other regions and a running demo |
-| Binary data | Retail and demo headers, level names, starting shots, standalone IDs, ordered scene and shot indexes | Record bodies, resource bindings, save compatibility |
-| Source | 733-file inventory, active manifest graph, 38 explicit substitutions | Script semantics, compilation and unused branches |
-| Reference | All 8 levels, 315 IDs and byte positions plus 6 startup reads per edition over two runs | Per-call state, field parity and frame effects |
-| October demo | 11 base members plus DEMO1.BMP, 7 New York scenes, 11 shots including 1149, 535 RGB matches | Playback, other builds and runtime effects |
-| Game routines | **0 replaced** | No native gameplay, display, input, sound or player |
+| Edition | 35 pinned inputs per retail edition | Other regions and a running October demo |
+| Binary data | Header families, scene and shot order, shot prefix, camera and marker | Variable lists, script blocks, object bindings |
+| Source | 733-file inventory, manifest graph, 38 path substitutions, 193 linked shot predictions | Compilation and behavior of unused branches |
+| Reference | 315 IDs and positions plus six startup reads, 218 shot field observations per edition | Full reader state and unsampled behavior |
+| October demo | Shot 1149 camera, two teasers, 489 installer destinations, archive-to-install rename | Actual resource lookup and on-screen ending |
+| Native boundary | One optional buffered read substitution at 0x004031A0 with a live shadow comparison | Remaining routines, standalone game and native playback |
+| Runtime | Seven ordinary-speed checks per build, same-edition save exchange, 32 fixed-step capture pairs per edition | Audio equivalence, auxiliary timing, full manual play |
 
-Counts in Vespera's dispatch table include alias stubs and library entries. They are unsuitable as a native game-code coverage denominator. Record verified routines and their evidence individually.
+Read the [comparison report](native-reads.md), including the earlier failing branch of the experiment. The [demo evidence](demo.md) is static and independent of the retail address maps. The [local tools](testing.md) expose comparisons without enabling a game launcher or a network listener.
 
 ## Next measurable comparison
 
-Use New York 1091 as a small case. Trace the parent scene field and the next four-byte shot field that currently admits 1, 5 or 7. Compare the observed values and stream movement with independent native reads before assigning meaning to the field. Include a repeated load and a deliberately wrong comparison. Keep the October demo outside the retail address maps.
+Bound the first variable list in New York shot 1091. Its prefix ends at 101498 and the camera starts at 110337. Measure which reads account for the gap, reproduce one boundary with a synthetic record and then check the other 192 linked retail shots. Retain the camera search as an independent comparison while those lists are unresolved.
 
-The [testing hooks](testing.md) expose native rechecks and an evidence reader for saved Linux smoke reports. Both final reports passed the reader. It also rejected an earlier English run that completed the script without writing its save. A stored result cannot prove the state of a new build.
-
-OpenDemolition separates native source, the running reference, and the original data. Preserve those boundaries here. A routine earns a replacement claim only after comparing its effects on identical inputs and checking a full scripted run for regressions. Save comparison reports outside the checkout. No toolkit change is required to use this checkpoint.
+Preserve the OpenDemolition separation between original data, a running reference and independently written native code. Use a shadow prediction before a live substitution. Record what was measured and include a failing test. The dispatch table contains aliases, generated stubs and library entries. Its size cannot serve as a percentage of native game code.
 
 ## Working locations
 
-This project is independent of Vespera's checkout. Local machine paths, test logs, captures, original binaries and generated code are excluded. The core builds with no recompiler runtime. See [reference procedure](reference.md) for the optional comparison and [format notes](format.md) for the limits of the index.
+Keep the reference, original binaries, generated code, local test data, screenshots and logs outside Git. Store outputs under a fresh parent for each run. See the [reference instructions](reference.md) for version and build details and [format notes](format.md) for parser limits.

@@ -34,6 +34,40 @@ static void print_index(const om_index *idx) {
     puts("}");
 }
 
+static const char *details(const uint8_t *p, size_t n, const om_index *idx) {
+    om_shot_detail records[OM_MAX_SHOTS];
+    size_t count = idx->standalone.offset ? 1 : idx->shot_count;
+    if (!count) return "no shot data";
+    size_t scene = 0;
+    for (size_t k = 0; k < count; ++k) {
+        size_t start = idx->standalone.offset, stop = n;
+        if (!start) {
+            start = idx->shots[k].offset + 1;
+            if (k + 1 < count) stop = idx->shots[k + 1].offset;
+            if (scene + 1 < idx->scene_count && idx->scenes[scene + 1].first_shot == k + 1)
+                stop = idx->scenes[++scene].offset;
+        }
+        const char *err = om_read_shot(p, n, start, stop, &records[k]);
+        if (err) {
+            fprintf(stderr, "ID at byte %zu: ", start);
+            return err;
+        }
+    }
+    /* Do not emit a partial JSON document if a later shot is unsupported. */
+    printf("[");
+    for (size_t k = 0; k < count; ++k) {
+        const om_shot_detail *r = &records[k];
+        printf("%s{\"id\":%" PRIu32 ",\"parent\":%" PRIu32 ",\"flags\":%" PRIu32
+               ",\"prefix_end\":%zu,\"camera\":%zu,\"words\":[",
+               k ? "," : "", r->id, r->parent, r->flags, r->prefix_end, r->camera_offset);
+        for (size_t j = 0; j < OM_CAMERA_WORDS; ++j)
+            printf("%s%" PRIu32, j ? "," : "", r->words[j]);
+        printf("],\"tail\":%u,\"after\":%zu}", (unsigned)r->tail, r->after);
+    }
+    puts("]");
+    return NULL;
+}
+
 static const char *bitmaps(const uint8_t *p, size_t n) {
     if (n < 6 || n > 2 * OM_MAX_FILE) return "invalid bitmap stream";
     size_t m = read32(p + 2);
@@ -52,12 +86,13 @@ static const char *bitmaps(const uint8_t *p, size_t n) {
 }
 
 int main(int argc, char **argv) {
-    if (argc > 2) {
-        fprintf(stderr, "Usage: openmib-probe [path | --bitmaps] (default: binary stdin)\n");
+    int detail = argc >= 2 && !strcmp(argv[1], "--details");
+    if (argc > 2 + detail) {
+        fprintf(stderr, "Usage: openmib-probe [--details] [path] or --bitmaps (binary stdin)\n");
         return 2;
     }
     int compare = argc == 2 && !strcmp(argv[1], "--bitmaps");
-    FILE *input = argc == 2 && !compare ? fopen(argv[1], "rb") : stdin;
+    FILE *input = argc == 2 + detail && !compare ? fopen(argv[1 + detail], "rb") : stdin;
     if (!input) { perror("open"); return 2; }
 #ifdef _WIN32
     if (input == stdin && _setmode(_fileno(stdin), _O_BINARY) == -1) return 2;
@@ -71,8 +106,9 @@ int main(int argc, char **argv) {
     om_index idx;
     const char *error = failed ? "read failed" :
         compare ? bitmaps(buffer, n) : om_read_index(buffer, n, &idx);
+    if (!error && detail) error = details(buffer, n, &idx);
     free(buffer);
     if (error) { fprintf(stderr, "%s\n", error); return 1; }
-    if (!compare) print_index(&idx);
+    if (!compare && !detail) print_index(&idx);
     return fflush(stdout) || ferror(stdout) ? 2 : 0;
 }

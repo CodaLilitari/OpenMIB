@@ -6,6 +6,16 @@
 /* Bounds for indexing the two verified PC releases. */
 enum { OM_MAX_SCENES = 128, OM_MAX_SHOTS = 512, OM_MAX_FILE = 16 * 1024 * 1024 };
 typedef struct {
+    const uint8_t *data;
+    size_t length, position;
+} om_stream;
+
+/* On success copy exactly count bytes, advance position and return 1.
+   Return 0 without partial writes on bad arguments or insufficient input.
+   The destination has room for count bytes and does not alias the descriptor. */
+int om_read_bytes(om_stream *stream, void *dest, size_t count);
+
+typedef struct {
     uint32_t id;
     size_t offset, first_shot, shot_count;
 } om_scene;
@@ -27,6 +37,20 @@ typedef struct {
 /* Return NULL on success, else a static error message. Only use out on success.
    Only Level and Shot payloads are inspected. No file I/O. */
 const char *om_read_index(const uint8_t *data, size_t length, om_index *out);
+
+enum { OM_FIRST_PERSON = 4, OM_NO_BACKPLANE = 2, OM_CAMERA_WORDS = 10 };
+typedef struct {
+    uint32_t id, parent, flags;
+    size_t prefix_end, camera_offset, after;
+    uint32_t words[OM_CAMERA_WORDS]; /* Raw binary32 bits, in file order */
+    uint8_t tail;
+} om_shot_detail;
+
+/* Window begins at the untagged ID, ends just before the next indexed
+   record (or EOF). A successful match is unique within this window.
+   Does not claim to parse intervening lists or data following the marker. */
+const char *om_read_shot(const uint8_t *data, size_t length, size_t id_offset,
+                         size_t limit, om_shot_detail *out);
 
 typedef struct {
     size_t width, height, palette_differences;

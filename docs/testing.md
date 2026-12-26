@@ -4,12 +4,14 @@ Use the CMake tests for synthetic fixtures. A separate Python command can rechec
 
 ```sh
 python3 -B tools/test_hooks.py --probe "$PROBE" --it "$IT" --en "$EN" \
-  --sources "$IT" --demo "$DEMO" \
+  --sources "$IT" --demo "$DEMO" --teasers --require-fields --copy-mode native \
   --it-traces "$IT_PART1" "$IT_PART2" --en-traces "$EN_PART1" "$EN_PART2" \
   --it-smoke "$IT_JSON" --en-smoke "$EN_JSON"
 ```
 
 Only `--probe`, `--it` and `--en` are required. Build the probe from this checkout and use trusted absolute paths. Supply the Italian root as `--sources` to check the active source graph, including when verifying English data. The demo may be a local October self-extractor or a directory containing the [selected members](demo.md). The [reference procedure](reference.md) produces the instrumented logs. Smoke inputs are full seven-check JSON reports from the [updated recompilation](https://github.com/CodaLilitari/mib-recomp/commit/909dd91ec0710d7fd84e41483acac70a36cf2197) with movies enabled.
+
+Use `--require-fields` with both trace pairs to reject older ID-only evidence. `--copy-mode` also requires full fields and checks the requested shadow or native build for a clean transfer summary. Omit those switches for the original ID-only traces. `--teasers` adds the pinned bitmap comparison to edition verification. The separate [live comparison utilities](native-reads.md) require explicit local binaries and fresh output paths. The MCP cannot launch them.
 
 ## Optional MCP over standard input and output
 
@@ -26,8 +28,8 @@ On Windows use the environment's `Scripts/python.exe`. Configure your local clie
 
 | Tool | Request example | What it checks |
 | --- | --- | --- |
-| `verify_edition` | `{"edition":"it"}` | Recomputes the native index and input hashes. Includes configured script, saved trace and demo checks. Omitted inputs are flagged as unchecked or null. |
-| `inspect_shot` | `{"edition":"en","level":"newyork","shot":1149}` | Checks the EXE and level hashes and reports presence, parent scene, tag and ID positions. Compares the demo for New York if configured. |
+| `verify_edition` | `{"edition":"it"}` | Recomputes the native index, shot field summary and input hashes. Includes configured script, saved trace and demo checks. Omitted inputs are flagged as unchecked or null. |
+| `inspect_shot` | `{"edition":"en","level":"newyork","shot":1149}` | Checks the EXE and level hashes and reports presence, parent scene, tag and ID positions, flags, camera offset, camera presence and the marker after it. Compares the demo for New York if configured. |
 | `compare_teasers` | `{"edition":"it"}` | Checks the edition and both bitmap hashes, then compares palette entries, stored indices and RGB colors. Requires `--demo` with `DEMO1.BMP` and the retail artwork directory. Returns counts and digests only. |
 | `check_smoke` | `{"edition":"en"}` | Reads the configured JSON, checks stop reasons, observed levels and agents, save and restore evidence, New York demo read and decoded frames per movie. Returns a report hash and short failure labels. |
 

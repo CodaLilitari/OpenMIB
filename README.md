@@ -2,13 +2,13 @@
 
 OpenMIB is a native C11 research project for the Windows PC data formats of *Men in Black: The Game* (1997). Its first tool, **openmib-probe**, reads an owner's local file and prints a JSON index. It needs no game executable to read a level.
 
-**Current scope** — the reader recognizes the six retail file types, the observed October demo headers, standalone shot IDs and the level index. It reads level names, starting shots, scenes and their ordered shots. It has no playable game, script interpreter, rendering, audio or save system. No original game functions have been replaced.
+**Current scope** — the reader recognizes six retail file types and the October demo headers. It indexes levels, scenes and shots and reads shot parents, flags, camera parameters and the byte after the camera. The first [native substitution experiment](docs/native-reads.md) runs the portable buffered copy inside a separate Linux reference build. OpenMIB has no standalone player, script interpreter, renderer, audio or save system.
 
 [OpenDemolition's roadmap](https://github.com/CodaLilitari/OpenDemolition/blob/main/docs/roadmap.md) supplies the working method. Keep the existing recompilation separate as a reference. Establish one small, observable behavior at a time, write portable native code and compare it against the reference. Keep retail inputs and generated code out of this tree.
 
 ## A demo shot left on a retail disc
 
-The October PC demo indexes **shot 1149** at the end of scene 114 in New York. The Italian retail disc still carries the editable shot, with its scene reference commented out. Both examined retail levels use 1142 in its place. Two different `DEMO1.BMP` files have the same size and headers, yet only 535 of 307,200 RGB pixels match. [Read the comparison and reproduce it](docs/demo.md) or see [what was on the Italian disc](docs/disc-research.md).
+The October PC demo indexes **shot 1149** at the end of scene 114 in New York. The Italian retail disc still carries the editable shot, with its scene reference commented out. Its seven camera parameters agree bit for bit with the compiled demo at single precision. Both examined retail levels use 1142 in its place. Two different `DEMO1.BMP` files have the same size and headers, yet only 535 of 307,200 RGB pixels match. The installer maps the demo picture to `Art/Common` and renames `MIB.EXE` to `MiBDemo.exe`. [Read the comparison and reproduce it](docs/demo.md) or see [what was on the Italian disc](docs/disc-research.md).
 
 ## Build and test
 
@@ -26,6 +26,7 @@ For CMake earlier than 3.20, run the last command inside the build directory wit
 
 ```sh
 ../openmib-build/openmib-probe "$IT/Data/NEWYORK.mib"
+../openmib-build/openmib-probe --details "$IT/Data/NEWYORK.mib"
 ```
 
 On a Visual Studio build the executable is in `../openmib-build/Release/openmib-probe.exe`. With no argument it accepts binary standard input. Single-file mode does structural checks only. Use the verifier for edition and full-file checks.
@@ -39,7 +40,7 @@ python3 -B tools/verify.py --probe ../openmib-build/openmib-probe --root "$IT" -
 python3 -B tools/verify.py --probe ../openmib-build/openmib-probe --root "$EN" --sources "$IT"
 ```
 
-Omit `--sources` for binary-only verification. Add `--json` to record the hashes, all path substitutions and per-level counts. With known data, the verifier requires SHA-256 matches for 35 inputs in each edition. Optional `--traces PART1 PART2` checks observed IDs, byte positions and order using instrumented Linux runs. Add `--demo PATH` to compare the October demo installer or a directory of its selected members. Add `--teasers` with the demo to verify both local bitmaps and compare their actual colors. See [reference procedure](docs/reference.md).
+Omit `--sources` for binary-only verification. Add `--json` to record the hashes, all path substitutions and per-level counts. With known data, the verifier requires SHA-256 matches for 35 inputs in each edition. Optional `--traces PART1 PART2` checks observed IDs, byte positions and order using instrumented Linux runs. Add `--require-fields` for complete camera and flag observations, or `--copy-mode shadow` or `--copy-mode native` for those observations and a successful copy summary. Add `--demo PATH` to compare the October demo installer or a directory of its selected members. Add `--teasers` with the demo to verify both local bitmaps and compare their actual colors. Use `python3 -B tools/demo_setup.py --installer "$DEMO_INSTALLER"` for the separate setup metadata check. See [reference procedure](docs/reference.md).
 
 For local agent testing see the [JSON and MCP tools](docs/testing.md). They compare the pinned inputs, inspect individual shots and validate the evidence in a saved smoke report. No server is required to build or test the library.
 
@@ -57,7 +58,9 @@ For local agent testing see the [JSON and MCP tools](docs/testing.md). They comp
 | Undergnd | 1371 | 10 | 22 |
 | **Total** | | **91** | **193** |
 
-All eight compiled levels differ in bytes between Italian and UK English 1.00. Their ordered identifiers, starting shots and indexed record offsets match. The Italian scripts agree after 38 documented path substitutions. Across two Linux reference routes, each edition matched 315 scene and shot IDs at the predicted stream positions, plus six standalone startup reads. New York loads twice. The observer records the ID assigned by the recompiled reader. The native reader calculates the expected ID and position from the data alone.
+All eight compiled levels differ in bytes between Italian and UK English 1.00. Their ordered identifiers, starting shots and indexed record offsets match. The Italian scripts agree after 38 documented path substitutions. Across two Linux reference routes, each edition matched 315 scene and shot IDs at the predicted stream positions, plus six standalone startup reads. New York loads twice. The observer also matched all 218 shot field observations per edition, including repeated and startup reads.
+
+Each edition exercised **1,786,938 buffered reads** across the two routes. In the shadow build the reference performed every read while OpenMIB checked the output. The hybrid ran the native implementation on every eligible call. Both recorded zero fallbacks and zero detected differences. The [test report](docs/native-reads.md) separates these results from checks on captures and saved games.
 
 Read the [format notes](docs/format.md) for the exact assumptions and [handoff](docs/handoff.md) for coverage and next work.
 
