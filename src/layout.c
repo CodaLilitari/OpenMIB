@@ -2,6 +2,30 @@
    byte counts. See docs/shot-layout.md for evidence and limits. */
 #include "shot_internal.h"
 #include "walk.h"
+#include <string.h>
+
+const char *om_read_cel(const uint8_t *data, size_t length, size_t offset, om_cel *out) {
+    if (!data || !out || length > OM_MAX_FILE || offset > length || length - offset < 29)
+        return "invalid cel window";
+    const uint8_t *p = data + offset;
+    om_cel r = {0};
+    r.id = read32(p);
+    memcpy(r.name, p + 4, sizeof r.name);
+    r.width = read32(p + 17);
+    r.height = read32(p + 21);
+    r.flag = read32(p + 25);
+    *out = r;
+    return NULL;
+}
+
+const char *om_read_frame(const uint8_t *data, size_t length, size_t offset, om_frame *out) {
+    if (!data || !out || length > OM_MAX_FILE || offset > length || length - offset < 40)
+        return "invalid frame window";
+    const uint8_t *p = data + offset;
+    om_frame r = {read32(p), read32(p + 8), read32(p + 12), read32(p + 20)};
+    *out = r;
+    return NULL;
+}
 
 static int triggers(walker *w) {
     uint32_t n;

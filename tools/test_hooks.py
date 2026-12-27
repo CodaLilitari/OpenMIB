@@ -138,6 +138,29 @@ class Hooks:
                        self.pins[edition]["files"]["mib.exe"], "incorrect edition binding")
         return {"edition": edition, **verify.compare_teasers(self.probe, self.demo, root)}
 
+    def media_inventory(self, edition: Edition) -> dict:
+        """Count local source clips, movie containers and candidate art. No media extraction."""
+        from collections import Counter
+        from media_common import child, inventory
+        from hd_audio import parse, read_clip
+        from texture_catalog import catalog
+
+        root = self.roots[edition]
+        verify.require(root is not None, "no media directory configured")
+        art = catalog(root, self.probe)
+        verify.require(art["edition"] == edition, "incorrect media edition")
+        clips = Counter()
+        loops = 0
+        for path in inventory(child(root, "audio"), {".wav"}).values():
+            wave = parse(read_clip(path), retail=True)
+            clips[f"{wave.rate}Hz/{wave.bits}bit/{wave.channels}ch"] += 1
+            loops += int(bool(wave.sampler))
+        movies = (len(inventory(child(root, "movies"), {".avi"}))
+                  if any(p.name.lower() == "movies" for p in root.iterdir()) else 0)
+        return {"edition": edition, "art_candidates": art["counts"], "art_skipped": art["excluded"],
+                "wavs": sum(clips.values()), "input_formats": dict(clips), "samplers": loops,
+                "avi_in_this_directory": movies}
+
     def check_replay(self, edition: Edition) -> dict:
         """Recheck file-traced logs, captures and save overlays. No game execution."""
         root = self.replays[edition]
@@ -149,6 +172,7 @@ class Hooks:
         return {"edition": edition, "ok": report["output_match"], "source": "saved replay files",
                 "capture_count": report["capture_count"], "matching_captures": report["matching_captures"],
                 "clock_diagnostics_match": report["same_clock_diagnostics"],
+                "presentation": report.get("presentation"),
                 "inventory": {m: report[m + "_traces"][0]["file_reads"] for m in compare_replay.MODES},
                 "icon_assignments": {
                     m: {"part1": report[m + "_traces"][0]["file_reads"].get("icon_assignments"),
@@ -160,7 +184,7 @@ class Hooks:
                     m: {"bytes": save[m]["save_bytes"], "sha256": save[m]["save_sha256"]}
                     for m in compare_replay.MODES},
                 "phases": {key: {"comparison": pair["comparison"], "mixer": pair["native"]["mixer"],
-                                 "timer": pair["native"]["timer"]}
+                                 "timer": pair["native"]["timer"], "media": pair["native"].get("media")}
                            for key, pair in report["phases"].items()},
                 "loads": {m: {k: row[k] for k in ("save_ranges", "saved_player", "scene_returns", "verified_bodies",
                                                    "verified_ranges", "prefix_ranges", "scene_ranges")}
@@ -213,7 +237,7 @@ def main():
         server = FastMCP("OpenMIB local checks")
         hints = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
         for tool in (hooks.verify_edition, hooks.inspect_level, hooks.inspect_scene, hooks.inspect_shot,
-                     hooks.compare_teasers, hooks.check_replay, hooks.check_smoke):
+                     hooks.compare_teasers, hooks.check_replay, hooks.media_inventory, hooks.check_smoke):
             server.add_tool(tool, annotations=hints)
         server.run(transport="stdio")
         return 0

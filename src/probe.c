@@ -48,6 +48,33 @@ typedef struct {
     int comma, failed;
 } icon_output;
 
+/* Group by the enclosing Object2D terminator. Keep strings out of the
+   report. An authoring tool can read a bounded filename at cel offset + 4. */
+static void print_layer(void *ctx, const char *kind, size_t a, size_t b) {
+    icon_output *out = ctx;
+    const char *comma = out->comma ? "," : "";
+    if (!strcmp(kind, "Cel2D")) {
+        om_cel v;
+        if (b - a != 29 || om_read_cel(out->data, out->size, a, &v)) {
+            out->failed = 1;
+            return;
+        }
+        printf("%s[\"cel\",%zu,%" PRIu32 ",%" PRIu32 ",%" PRIu32 ",%" PRIu32 "]",
+               comma, a, v.id, v.width, v.height, v.flag);
+    } else if (!strcmp(kind, "Frame2D")) {
+        om_frame v;
+        if (b - a < 40 || om_read_frame(out->data, out->size, a, &v)) {
+            out->failed = 1;
+            return;
+        }
+        printf("%s[\"frame\",%zu,%" PRIu32 ",%" PRIu32 ",%" PRIu32 ",%" PRIu32 "]",
+               comma, a, v.id, v.x, v.y, v.selector);
+    } else if (!strcmp(kind, "Object2D")) {
+        printf("%s[\"object\",%zu]", comma, a);
+    } else return;
+    out->comma = 1;
+}
+
 static void print_icon(void *ctx, const char *name, size_t a, size_t b) {
     if (strcmp(name, "Sprite2D")) return;
     icon_output *out = ctx;
@@ -133,7 +160,16 @@ static const char *details(const uint8_t *p, size_t n, const om_index *idx, int 
         for (size_t j = 0; j < OM_CAMERA_WORDS; ++j)
             printf("%s%" PRIu32, j ? "," : "", r->words[j]);
         printf("],\"tail\":%u,\"after\":%zu", (unsigned)r->tail, r->after);
-        if (layout) {
+        if (layout == 2) {
+            printf(",\"layers\":[");
+            icon_output out = {p, n, 0, 0};
+            om_shot_layout again;
+            const char *err = om_walk_shot(p, n, r->prefix_end - 12, row->end,
+                                            &again, print_layer, &out);
+            if (err) return err;
+            if (out.failed) return "inconsistent layer range";
+            printf("]");
+        } else if (layout) {
             printf(",\"exit_start\":%zu,\"trigger_start\":%zu,\"object_starts\":[%zu,%zu],"
                    "\"end\":%zu,\"ranges\":[", row->exit_start, row->trigger_start,
                    row->object_starts[0], row->object_starts[1], row->end);
@@ -246,12 +282,13 @@ static const char *detail_index(const uint8_t *data, size_t n, om_index *idx) {
 
 int main(int argc, char **argv) {
     int layout = argc >= 2 && !strcmp(argv[1], "--layout");
+    if (argc >= 2 && !strcmp(argv[1], "--layers")) layout = 2;
     int scene = argc >= 2 && !strcmp(argv[1], "--scenes");
     int prefix = argc >= 2 && !strcmp(argv[1], "--prefixes");
     int walk = argc >= 2 && !strcmp(argv[1], "--walk");
     int detail = walk || prefix || scene || layout || (argc >= 2 && !strcmp(argv[1], "--details"));
     if (argc > 2 + detail) {
-        fprintf(stderr, "Usage: openmib-probe [--details|--layout|--scenes|--prefixes|--walk] [path] or --bitmaps (binary stdin)\n");
+        fprintf(stderr, "Usage: openmib-probe [--details|--layout|--layers|--scenes|--prefixes|--walk] [path] or --bitmaps (binary stdin)\n");
         return 2;
     }
     int compare = argc == 2 && !strcmp(argv[1], "--bitmaps");

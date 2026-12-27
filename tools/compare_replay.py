@@ -35,18 +35,51 @@ def clock(text):
     return {"samples": int(match[1]), "order": match[2], "ticks": int(match[3])}
 
 
-def mixer(text, ticks):
-    rows = [s for s in text.splitlines() if s.startswith("[openmib-mix]")]
-    if not rows:
+def media_receipt(text, edition):
+    """Return opt-in presentation settings and observed host activity, if enabled."""
+    lines = text.splitlines()
+    headers = [s for s in lines if s.startswith("[om-media] edition=")]
+    if not headers:
         return None
-    expect(len(rows) == 1, "expected one mixer receipt")
-    m = re.fullmatch(r"\[openmib-mix\] hz=44100 frames=1024 origin=([1-9]\d*) blocks=([1-9]\d*)",
+    reports = [s for s in lines if s.startswith("[om-media] rate=")]
+    expect(len(headers) == len(reports) == 1, "incomplete media report")
+    head = re.fullmatch(r"\[om-media\] edition=(it|en) rate=(44100|48000) picture=([012]) "
+                        r"movies=0 files=(\d+) scenes=(\d+)", headers[0])
+    row = re.fullmatch(r"\[om-media\] rate=(\d+) audio=(\d+) pages=(\d+) pictures=(\d+) "
+                       r"scenes=(\d+) protected=(\d+) overs=(\d+)", reports[0])
+    expect(head and row and head[1] == edition and head[2] == row[1], "invalid media report")
+    hz, picture, files, scenes = map(int, head.groups()[1:])
+    _, audio, pages, presented, hits, protected, overs = map(int, row.groups())
+    expect(files <= 4096 and scenes <= 1024 and hits <= presented and (scenes or not hits)
+           and (files or not (audio or pages)) and (hz == 48000 or not (audio or overs)),
+           "inconsistent media report")
+    return {"options": {"rate": hz, "picture": picture, "files": files, "scenes": scenes},
+            "audio": audio, "pages": pages, "pictures": presented, "backdrops": hits,
+            "protected": protected, "overs": overs}
+
+
+def mixer(text, ticks, rate=44100):
+    rows = [s for s in text.splitlines() if s.startswith("[openmib-mix]")]
+    fingerprints = [s for s in text.splitlines() if s.startswith("[openmib-pcm]")]
+    if not rows:
+        expect(not fingerprints, "samples without mixer")
+        return None
+    expect(len(rows) == 1 and rate in (44100, 48000), "expected one mixer receipt")
+    m = re.fullmatch(rf"\[openmib-mix\] hz={rate} frames=1024 origin=([1-9]\d*) blocks=([1-9]\d*)",
                      rows[0])
     expect(m, "invalid mixer receipt")
     epoch, blocks = map(int, m.groups())
-    expect(epoch < ticks and blocks == (ticks-epoch) * 50 * 44100 // (1024 * 1000000),
+    expect(epoch < ticks and blocks == (ticks-epoch) * 50 * rate // (1024 * 1000000),
            "wrong mixer block count")
-    return {"origin": epoch, "blocks": blocks, "rate": 44100, "frames": 1024}
+    result = {"origin": epoch, "blocks": blocks, "rate": rate, "frames": 1024}
+    if fingerprints:
+        expect(len(fingerprints) == 1, "duplicate PCM fingerprint")
+        p = re.fullmatch(r"\[openmib-pcm\] order=([0-9a-f]{16}) peak=(\d+) full_scale=(\d+)",
+                         fingerprints[0])
+        expect(p and int(p[2]) <= 32768 and int(p[3]) <= blocks * 2048
+               and (int(p[2]) >= 32767) == (int(p[3]) > 0), "invalid PCM fingerprint")
+        result["pcm"] = {"order": p[1], "peak": int(p[2]), "full_scale": int(p[3])}
+    return result
 
 
 def timer(text):
@@ -64,7 +97,7 @@ def slot(directory):
     return directory / "save" / "SAVES" / "Save0000.MiB"
 
 
-def run_one(binary, mode, phase, script, root, game, edition, input_save=None):
+def run_one(binary, mode, phase, script, root, game, edition, input_save=None, plan=None):
     directory = root / (phase + "-" + mode)
     caps = directory / "cap"
     caps.mkdir(parents=True)
@@ -79,6 +112,9 @@ def run_one(binary, mode, phase, script, root, game, edition, input_save=None):
             "--max-sec", "120"]
     env = {**os.environ, "SDL_AUDIODRIVER": "dummy", "SDL_VIDEODRIVER": "dummy",
            "OM_CLOCK_STEP_US": "50"}
+    env.pop("OPENMIB_MEDIA", None)
+    if plan:
+        env["OPENMIB_MEDIA"] = str(plan)
     run = subprocess.run(args, cwd=directory, env=env, timeout=135,
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     log = directory / "host.log"
@@ -109,7 +145,18 @@ def read_one(mode, phase, root, edition, original=None, script=None):
     cross_load.check_host(text, edition)
     receipt = {"log_sha256": sha(raw), "clock": clock(text),
                "copy": copy_report(text, mode), "frames": {}}
-    receipt["mixer"] = mixer(text, receipt["clock"]["ticks"])
+    scale = 1
+    rate = 44100
+    media = media_receipt(text, edition)
+    if media:
+        receipt["media"] = media
+        opts = media["options"]
+        rate = opts["rate"]
+        scale = 2 if opts["picture"] else None if opts["scenes"] else 1
+    receipt["mixer"] = mixer(text, receipt["clock"]["ticks"], rate)
+    if media:
+        pcm = (receipt["mixer"] or {}).get("pcm")
+        expect(pcm and (rate != 48000 or pcm["peak"] <= 30801), "missing or over-limit mix")
     receipt["timer"] = timer(text)
     expect(not receipt["timer"] or receipt["mixer"], "timer without mixer")
     lines = text.splitlines()
@@ -131,15 +178,15 @@ def read_one(mode, phase, root, edition, original=None, script=None):
     if phase == "saveload_load":
         cross_load.check_log(text, mode, edition)
         expect(original == save.read_bytes(), "input save changed")
-        delta = changed_pixels(caps / "after_load.ppm", caps / "after_load_walk.ppm")
-        expect(delta > 1000, "too little change after Up")
+        delta = changed_pixels(caps / "after_load.ppm", caps / "after_load_walk.ppm", scale)
+        expect(delta > 1000 * (scale or 1) ** 2, "too little change after Up")
         receipt.update(input_sha256=sha(original), slot_unchanged=True, changed_pixels=delta)
     names = re.findall(r"^\S+\s+snap\s+(\w+)", script.read_text(), re.M)
     expect(names and len(names) == len(set(names)), "missing or duplicated capture name")
     expect(sorted(names) == sorted(p.stem for p in caps.glob("*.ppm")), "capture names differ")
     expect(re.findall(r"^\[snap\] (\w+) -> ", text, re.M) == names, "wrong capture order")
     for name in names:
-        receipt["frames"][name] = sha(capture(caps / (name + ".ppm")))
+        receipt["frames"][name] = sha(capture(caps / (name + ".ppm"), scale))
     return receipt
 
 
@@ -155,6 +202,7 @@ def comparison(a, b):
             "same_file_observations": (a.get("files") == b.get("files") and
                                        a.get("icons") == b.get("icons")),
             "same_mixer": a.get("mixer") == b.get("mixer"),
+            "same_media": a.get("media") == b.get("media"),
             "same_timer": a.get("timer") == b.get("timer"),
             "same_logged_inputs": a["inputs"] == b["inputs"]}
 
@@ -162,7 +210,7 @@ def comparison(a, b):
 def matched(row):
     return not row["different_images"] and all(row[k] for k in (
         "same_observations", "same_copy_totals", "same_logged_inputs", "same_timer_ticks",
-        "same_file_observations", "same_mixer", "same_timer"))
+        "same_file_observations", "same_mixer", "same_media", "same_timer"))
 
 
 def load_evidence(root, receipts, probe, edition, prepared):
@@ -180,11 +228,12 @@ def load_evidence(root, receipts, probe, edition, prepared):
 
 def repeated_load(a, b):
     """Same lane and input, separate directories. Log paths and diagnostic polls may vary."""
-    return a["clock"]["ticks"] == b["clock"]["ticks"] and a.get("icons") == b.get("icons") and all(
-        a[k] == b[k] for k in ("input_sha256", "frames", "copy", "inputs", "reader", "files", "timer", "mixer"))
+    return (a["clock"]["ticks"] == b["clock"]["ticks"] and a.get("icons") == b.get("icons")
+            and a.get("media") == b.get("media") and all(
+        a[k] == b[k] for k in ("input_sha256", "frames", "copy", "inputs", "reader", "files", "timer", "mixer")))
 
 
-def controls(game, probe, edition, hosts, output, saves, prepared):
+def controls(game, probe, edition, hosts, output, saves, prepared, plan=None):
     """Run four fresh overlays, or read them when no hosts are supplied."""
     result = {}
     script = output / "saveload_load.script"
@@ -195,7 +244,7 @@ def controls(game, probe, edition, hosts, output, saves, prepared):
             pair = {m: read_one(m, "saveload_load", base, edition, saves[origin], script) for m in MODES}
         else:
             pair = {m: run_one(hosts[m], m, "saveload_load", script, base, game, edition,
-                               input_save=saves[origin]) for m in MODES}
+                               input_save=saves[origin], plan=plan) for m in MODES}
         expect(all(pair[m]["input_sha256"] == sha(saves[origin]) for m in MODES),
                "control used the wrong input")
         pair["comparison"] = comparison(pair["shadow"], pair["native"])
@@ -205,12 +254,37 @@ def controls(game, probe, edition, hosts, output, saves, prepared):
 
 
 def run_all(args):
+    # Each media experiment uses one verified plan across all processes. Do
+    # not allow an inherited environment to change an unenhanced comparison.
+    if not (args.audio or args.textures or args.mix48 or args.picture != "off"):
+        return run_verified(args, None)
+    import play_media
+    from contextlib import redirect_stdout
+    with redirect_stdout(sys.stderr), play_media.plan(
+            args.game_dir.resolve(strict=True), args.audio, args.textures,
+            args.mix48, args.picture) as (region, plan):
+        manifests = {name: sha((p / "pack.json").read_bytes()) for name, p in
+                     (("audio", args.audio), ("textures", args.textures)) if p}
+        lines = plan.read_text(encoding="utf-8").splitlines()
+        scenes = sum(s.startswith("scene\t") for s in lines[1:])
+        settings = {"rate": 48000 if args.audio or args.mix48 else 44100,
+                    "picture": ("off", "detail", "shadows").index(args.picture),
+                    "files": len(lines) - 1 - scenes, "scenes": scenes}
+        result = run_verified(args, plan)
+        expect(region == result["edition"] and result.get("presentation") == settings,
+               "requested media settings missing")
+        result["packs"] = manifests
+        return result
+
+
+def run_verified(args, plan):
     game = args.game_dir.resolve(strict=True)
     require_files = args.require_files or args.save_controls or args.require_inventory or args.require_icons
     probe = args.probe.resolve(strict=True)
     scripts = args.scripts.resolve(strict=True)
     hosts = {m: getattr(args, m + "_bin").resolve(strict=True) for m in MODES}
-    output = args.out.resolve()
+    from media_common import external
+    output = external(args.out, *[p for p in (args.audio, args.textures) if p])
     for source in (game, scripts, cross_load.ROOT):
         expect(output != source and source not in output.parents, "use fresh external output")
     ids = {mode: sha(host.read_bytes()) for mode, host in hosts.items()}
@@ -224,12 +298,12 @@ def run_all(args):
     for phase, schedule in schedules.items():
         script = output / (phase + ".script")
         script.write_bytes(schedule)
-        pair = {m: run_one(hosts[m], m, phase, script, output, game, edition) for m in MODES}
+        pair = {m: run_one(hosts[m], m, phase, script, output, game, edition, plan=plan) for m in MODES}
         pair["comparison"] = comparison(pair["shadow"], pair["native"])
         result["phases"][phase] = pair
         print(phase, json.dumps(pair["comparison"]), file=sys.stderr, flush=True)
     return validate(result, game, probe, output, hosts, require_files, args.require_mixer or args.require_sync,
-                    args.require_sync, args.save_controls, args.require_inventory, args.require_icons)
+                    args.require_sync, args.save_controls, args.require_inventory, args.require_icons, plan=plan)
 
 
 def recheck(game, probe, edition, output, require_sync=False, require_controls=False,
@@ -246,13 +320,19 @@ def recheck(game, probe, edition, output, require_sync=False, require_controls=F
 
 
 def validate(result, game, probe, output, hosts, require_files, require_mixer, require_sync, save_controls,
-             require_inventory=False, require_icons=False):
+             require_inventory=False, require_icons=False, plan=None):
     edition = result["edition"]
     receipts = [pair[m] for pair in result["phases"].values() for m in MODES]
     for key, required in (("files", require_files), ("icons", require_icons), ("mixer", require_mixer),
                           ("timer", require_sync)):
         present = [bool(row.get(key)) for row in receipts]
         expect(all(present) or not (required or any(present)), f"missing or mixed {key} observations")
+    options = [r.get("media", {}).get("options") for r in receipts]
+    expect(all(o == options[0] for o in options), "media changed across phases")
+    if options[0]:
+        result["presentation"] = options[0]
+    if hosts:
+        expect(bool(plan) == bool(options[0]), "media active without requested plan or plan ignored")
     saved = result["phases"]["saveload_save"]
     for mode in MODES:
         paths = [output / (p + "-" + mode) / "host.log" for p in ("part1", "part2")]
@@ -280,7 +360,7 @@ def validate(result, game, probe, output, hosts, require_files, require_mixer, r
         result["save_comparison"] = save_evidence.differences(
             result["loads"]["native"]["input"], result["loads"]["shadow"]["input"])
         if save_controls:
-            result["controls"] = controls(game, probe, edition, hosts, output, saves, prepared)
+            result["controls"] = controls(game, probe, edition, hosts, output, saves, prepared, plan)
             for origin, lane in zip(MODES, reversed(MODES), strict=True):
                 pair = result["controls"][origin]
                 pair["comparison"]["repeats_cross_load"] = repeated_load(loaded[lane], pair[lane])
@@ -302,6 +382,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("game-dir", "probe", "shadow-bin", "native-bin", "scripts", "out"):
         parser.add_argument("--" + name, type=Path, required=True)
+    parser.add_argument("--audio", type=Path, help="test a verified local WAV bank")
+    parser.add_argument("--mix48", action="store_true", help="test 48 kHz output")
+    parser.add_argument("--picture", choices=["off", "detail", "shadows"], default="off")
+    parser.add_argument("--textures", type=Path, help="test a verified local art pack")
     parser.add_argument("--require-files", action="store_true", help="reject traces without file observations")
     parser.add_argument("--require-inventory", action="store_true", help="require inventory fingerprints")
     parser.add_argument("--require-icons", action="store_true", help="require inventory icon assignments")

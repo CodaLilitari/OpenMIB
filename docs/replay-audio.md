@@ -27,6 +27,10 @@ All three counts are zero in the compiled levels. For the reload test use the sc
 
 Both experiments are opt-in Linux test links. They leave the installed reference, guest files and ordinary-speed builds alone. Thread ordering and callback delivery here are experimental choices. This is a repeatability check for sampled images, cursor movements and saved state. It says nothing about audible output.
 
+### Checking the mix
+
+Newly linked fixed-sync binaries also record the maximum absolute sample, the full-scale sample count and a 64-bit ordered fingerprint of each PCM sequence after mixing. The observer writes counts and fingerprints only. Audio callback counts alone cannot detect two different waveforms at the same rate. The [optional media hosts](media.md#check-the-integration) report the selected rate and asset use at the end of each run. Compare like settings within each pair. Changing from 44.1 to 48 kHz changes sample values and counts by design.
+
 ## Repeat with local files
 
 Use the [reference build and paths](reference.md), including the four input scripts from its smoke suite. Start a separate output directory for each edition and repeat. The [comparison](../tools/compare_replay.py) pins the scripts, uses a 50 microsecond step and seed 1, skips movies and supplies isolated save and capture directories.

@@ -94,6 +94,20 @@ typedef struct {
 
 const char *om_read_icon(const uint8_t *data, size_t length, size_t offset, om_icon *out);
 
+/* Cel2D body and the fixed fields of a Frame2D. The 13-byte field may
+   lack a terminator. Positions, selectors and flags are raw unsigned words.
+   Supply a range from the walker, which handles variable frame scripts. */
+typedef struct {
+    uint8_t name[13];
+    uint32_t id, width, height, flag;
+} om_cel;
+typedef struct {
+    uint32_t id, x, y, selector;
+} om_frame;
+
+const char *om_read_cel(const uint8_t *data, size_t length, size_t offset, om_cel *out);
+const char *om_read_frame(const uint8_t *data, size_t length, size_t offset, om_frame *out);
+
 const char *om_walk_shot(const uint8_t *data, size_t length, size_t id_offset,
                          size_t limit, om_shot_layout *out, om_visit_range visit, void *context);
 

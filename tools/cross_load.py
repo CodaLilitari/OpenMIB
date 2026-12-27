@@ -24,16 +24,21 @@ def only(parent, key):
     return matches[0]
 
 
-def capture(p):
-    header = b"P6\n640 480\n255\n"
+def capture(p, scale=1):
+    expect(scale in (None, 1, 2) and p.stat().st_size <= 1280 * 960 * 3 + 32,
+           "invalid capture size")
     data = p.read_bytes()
-    expect(data.startswith(header) and len(data) == len(header) + 640 * 480 * 3,
+    if scale is None:
+        scale = 2 if data.startswith(b"P6\n1280 960\n") else 1
+    header = f"P6\n{640 * scale} {480 * scale}\n255\n".encode()
+    expect(data.startswith(header) and len(data) == len(header) + 640 * 480 * 3 * scale * scale,
            "unexpected capture layout")
     return memoryview(data)[len(header):]
 
 
-def changed_pixels(a, b):
-    x, y = capture(a), capture(b)
+def changed_pixels(a, b, scale=1):
+    x, y = capture(a, scale), capture(b, scale)
+    expect(len(x) == len(y), "capture dimensions changed during walk")
     return sum(x[i:i+3] != y[i:i+3] for i in range(0, len(x), 3))
 
 

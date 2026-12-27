@@ -4,7 +4,9 @@ OpenMIB is a native C11 research project for the Windows PC data formats of *Men
 
 **Current scope** — the C reader follows [all six compiled file types](docs/file-walk.md) from their headers to the last byte. It reads the player and level tables, the [scene objects](docs/scene-objects.md), the [shot bodies](docs/shot-layout.md), [entry positions, lights and level footers](docs/scene-layout.md). It also reads the [Arctic saves from the test route](docs/replay-audio.md). Some fields remain opaque.
 
-The first [native substitution experiment](docs/native-reads.md) runs the portable buffered copy inside a separate Linux reference build. The new [replay controls](docs/replay-audio.md) isolate a timing difference that changed saved sound state even when every sampled frame matched. OpenMIB has no standalone player, script interpreter, renderer, audio engine or save writer.
+The first [native substitution experiment](docs/native-reads.md) runs the portable buffered copy inside a separate Linux reference build. The new [replay controls](docs/replay-audio.md) isolate a timing difference that changed saved sound state even when every sampled frame matched. The reference still supplies gameplay, scripts, 3D rendering, playback and save writing. There is no standalone player yet.
+
+**[Optional picture and sound enhancements](docs/media.md)** work in a locally linked Linux reference host. Try 2× final image filtering with an optional shadow lift, replacement texture pages and backdrops, 4× movie scaling at the original timing, or 48 kHz audio. Each is opt-in. The [recomp tracker manifest](.recomp.json) describes this project as a port in progress.
 
 [OpenDemolition's roadmap](https://github.com/CodaLilitari/OpenDemolition/blob/main/docs/roadmap.md) supplies the working method. Keep the existing recompilation separate as a reference. Establish one small, observable behavior at a time, write portable native code and compare it against the reference. Keep retail inputs and generated code out of this tree.
 
@@ -20,7 +22,7 @@ The [other shot scripts](docs/unlinked-shots.md) include 32 files outside the le
 
 ## Build and test
 
-Use CMake 3.16 or newer and a C11 compiler. The tests and verifier use Python 3.10 or newer and its standard library. Use a separate build directory outside the checkout.
+Use CMake 3.16 or newer and a C11 compiler. Use Python 3.10 or newer for the tests and verifier. The core reader uses the standard library. The [optional pack tests](docs/media.md#make-an-optional-sound-bank) use NumPy, SoXR and Pillow. The Linux media adapter test runs when zlib development files are present. Use a separate build directory outside the checkout.
 
 ```sh
 cmake -S . -B ../openmib-build -DCMAKE_BUILD_TYPE=Release
@@ -37,10 +39,11 @@ For CMake earlier than 3.20, run the last command inside the build directory wit
 ../openmib-build/openmib-probe --walk "$IT/Data/NEWYORK.mib"
 ../openmib-build/openmib-probe --details "$IT/Data/NEWYORK.mib"
 ../openmib-build/openmib-probe --layout "$IT/Data/NEWYORK.mib"
+../openmib-build/openmib-probe --layers "$IT/Data/NEWYORK.mib"
 ../openmib-build/openmib-probe --scenes "$IT/Data/NEWYORK.mib"
 ```
 
-On a Visual Studio build the executable is in `../openmib-build/Release/openmib-probe.exe`. With no argument it accepts binary standard input. `--walk` follows the file in order, reports table offsets and checks the final byte position. The default index remains an independent search. `--details` searches for the camera shape. `--layout` reads the counts and record sizes in sequence and reports nested byte ranges. `--scenes` checks the lists on both sides of the shot group. Single-file mode does structural checks only. Use the verifier for edition and full-file checks.
+On a Visual Studio build the executable is in `../openmib-build/Release/openmib-probe.exe`. With no argument it accepts binary standard input. `--walk` follows the file in order, reports table offsets and checks the final byte position. The default index remains an independent search. `--details` searches for the camera shape. `--layout` reads the counts and record sizes in sequence and reports nested byte ranges. `--layers` reports the Cel2D and Frame2D fields used for backdrop placement. `--scenes` checks the lists on both sides of the shot group. Single-file mode does structural checks only. Use the verifier for edition and full-file checks.
 
 ### Check a disc
 
