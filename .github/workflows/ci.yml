@@ -20,7 +20,8 @@ jobs:
         with:
           python-version: "3.12"
       - name: Enable synthetic media pack tests
-        run: python -m pip install --only-binary=:all: "numpy>=1.26,<3" "soxr>=0.5,<2" "Pillow>=10,<14"
+        run: >-
+          python -m pip install --only-binary=:all: "numpy>=1.26,<3" "soxr>=0.5,<2" "Pillow>=10,<14"
       - name: Configure outside checkout
         run: cmake -S . -B "${{ runner.temp }}/om-build" -DCMAKE_BUILD_TYPE=Release
       - name: Build
