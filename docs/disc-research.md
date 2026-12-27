@@ -6,9 +6,9 @@ An Italian retail image of *Men in Black: The Game* retains **733 editable game 
 | --- | ---: | --- |
 | Level manifests | 8 | All eight starting shots and scene lists |
 | Scene scripts | 92 | 91 reached from the level manifests |
-| Shot scripts | 228 | 193 reached from the active scene lists |
+| Shot scripts | 228 | 193 linked, three standalone, [32 other level files](unlinked-shots.md) |
 | DAT files | 384 | Definitions and at least one backup with a different extension |
-| Weapon, item and player definitions | 10, 6, 5 | Inventory and digests |
+| Weapon, item and player definitions | 10, 6, 5 | [Animation and inventory checks](file-walk.md), one duplicated weapon definition |
 
 The scripts describe game content and behavior. The Italian Data directory also contains two earlier executables. `MiBd.exe` retains debug information, including names of C++ implementation files and a path to a symbol database. We did not find the C++ engine source or the referenced PDB.
 

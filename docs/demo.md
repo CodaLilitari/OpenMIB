@@ -44,6 +44,14 @@ Shot 1149 itself runs from its ID at 280282 to byte 281386, end excluded. It con
 
 Of the ten shared New York shots, **1102, 1103, 1111, 1131 and 1191** have identical bytes from ID to reader return in the demo and each retail edition. The other five differ despite the matching camera fields. The demo's 1091 entry script is empty. Retail adds a 53-byte command.
 
+## Which player shipped in the demo?
+
+New York starts with shot 1091 in all three files. Its first scene tag is 305 bytes farther into the demo. The [sequential reader](file-walk.md) accounts for that difference. The embedded player takes 486 more bytes, the demo has one fewer 37-byte global variable and its two movie lists lack the two 72-byte records in retail.
+
+After allowing for placement and the shot reference, the demo embeds the regular `AGENTJ.BIN`. Both retail levels embed `AGENTJNY.BIN`. The demo also includes a separate copy of that second player. **Every byte of its 20,230-byte body matches retail**, even though its header says 1.00.22. This identifies the stored starting data. A runtime agent change is a different observation.
+
+The twelve local variables have the same names. `BOMBTIMER` is the only changed starting value, 40 in the demo and 30 in retail. `BOMBDELAY` is 40 and `DEMO` is zero throughout. We have no timing measurement showing an extra ten seconds.
+
 ## An actor in the same scene
 
 The [scene object reader](scene-objects.md) found a fourth actor in the demo's scene 114. Its 13,149-byte record starts at byte 251049. The actor name `NYGREY2`, angle, two copies of the position and shot ID 1141 agree with the definition and commented lines 24–25 of the Italian `114.scn`. Both retail versions omit the actor from that list. The eleven other top-level objects in the seven shared scenes have matching names and positions. The demo omits a shot field for NYTHUG8 where retail assigns 1142.
@@ -102,6 +110,12 @@ All three files are 308,278 bytes with identical first 54 bytes. The two retail 
 
 These are direct, unscaled comparisons. The portable C reader accounts for row padding and storage order and ignores the reserved byte of a palette entry. A separate Pillow decode agreed with all four counts. The smaller set of 535 matching positions does not imply shared artwork. [The Shot They Left on the Disc](https://richard-pemberton-research.darkahn.chatgpt.site/research/the-shot-they-left-on-the-disc) includes a local browser check for owners of both files.
 
+### How the same reference leads to different pictures
+
+The second image object in `MIB.BIN` is **identical in all three files**. The 115 bytes at [1558, 1673) have SHA-256 `acbfb138814a8f80e9ec49d4d8c579d145a2d57c75b76847443826dfc6d8f30a`. The 29-byte cel at [1568, 1597) names `DEMO1.BMP` and gives dimensions of 640 × 480. It matches the cel in demo shot 1149 at [281240, 281269) byte for byte. Comparing the enclosing 114-byte bodies, offsets 0, 47 and 51 each hold one in the manager and zero in the shot.
+
+The [comparison](../tools/file_evidence.py) checks both structures even when the optional BMPs are absent. The image files supply the actual pixels. A matching reference in retail leaves open whether retail ever displays the montage.
+
 ## What happened by the van
 
 A separate [Hidden Palace playback test](https://hiddenpalace.org/w/index.php?title=Men_in_Black:_The_Game_%28Oct_7%2C_1997_demo%29&oldid=184381) used the original October demo executable under Wine 10.0 and cnc-ddraw 7.1 on a 640 × 480 Xvfb display. Walking toward the front of the van after climbing out of the dumpster brought up the congratulations screen. The red health bar remained visible. The file trace showed a failed `Art\NewYork\DEMO1.BMP` lookup followed by a successful open in `Art\Common`. This explains how the game found the file in this setup. The old script's choice of path remains unexplained.
@@ -143,7 +157,7 @@ python3 -B tools/verify.py --probe "$PROBE" --root "$IT" --sources "$IT" --demo 
 python3 -B tools/verify.py --probe "$PROBE" --root "$EN" --sources "$IT" --demo "$DEMO" --json
 ```
 
-Omit `--sources` to compare the compiled data alone. The verifier checks the level graph, teaser filename interval, data revisions, standalone IDs, the two DLLs and, when supplied, both trigger blocks, the source comment and the shot file. The JSON includes `demo.scene_prefixes` for objects, `demo.scene_layout` for the entry and light lists and `demo.branch` for the target changes, message offsets, identical bodies and options comparison. For the image comparison, include the twelfth input `DEMO1.BMP` in the demo folder or use the same installer. Keep the retail `Art/Common` tree intact. The verifier checks both file digests and sends the two BMPs to the C reader over standard input. It compares the full result to the [pinned table](../data/demo.json).
+Omit `--sources` to compare the compiled data alone. The verifier checks the level graph, teaser filename interval, data revisions, standalone IDs, the two DLLs and, when supplied, both trigger blocks, the source comment and the shot file. The JSON includes `demo.initial_state` for starting values, `demo.players` for the agent comparison, `demo.manager_image` for the shared image object, `demo.scene_prefixes` for objects, `demo.scene_layout` for the entry and light lists and `demo.branch` for the target changes, message offsets, identical bodies and options comparison. For the image comparison, include the twelfth input `DEMO1.BMP` in the demo folder or use the same installer. Keep the retail `Art/Common` tree intact. The verifier checks both file digests and sends the two BMPs to the C reader over standard input. It compares the full result to the [pinned table](../data/demo.json).
 
 ```sh
 python3 -B tools/verify.py --probe "$PROBE" --root "$IT" --demo "$DEMO" --teasers --json

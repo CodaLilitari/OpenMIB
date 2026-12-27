@@ -7,7 +7,12 @@ import re
 import subprocess
 import sys
 import zipfile
+import disc_evidence
+import file_evidence
+import file_trace
+import item_evidence
 import layout_evidence
+import player_evidence
 import prefix_evidence
 import scene_evidence
 import shot_evidence
@@ -134,7 +139,7 @@ def events(idx):
 
 def compare_trace(log, edition, expected, route, startup, details=None, require_fields=False,
                   copy_mode=None, require_ranges=False, scene_rows=None, require_scenes=False,
-                  require_prefixes=False):
+                  require_prefixes=False, file_rows=None, require_files=False):
     dispatch, entry = {"retail-en-1.00": (8941, "00445390"),
                        "retail-it-1.00": (8948, "00445480")}[edition]
     require(log.count("[mib-host] Script completed after") == 1 and
@@ -146,12 +151,23 @@ def compare_trace(log, edition, expected, route, startup, details=None, require_
     require(re.search(r"^\[script\] .*click \(\d+, 82\)", log, re.M),
             "no observed start input")
     copies = shot_evidence.copy_report(log, copy_mode)
-    prefixes = require_prefixes or "[openmib] prefix-" in log
+    file_mode = require_files or file_trace.PREFIX in log
+    require(not file_mode or file_rows is not None, "file walks required")
+    file_report = file_trace.verify(log, route, file_rows) if file_mode else None
+    prefixes = file_mode or require_prefixes or "[openmib] prefix-" in log
     scenes = prefixes or require_scenes or "[openmib] scene-" in log
     require(not scenes or scene_rows is not None, "scene layout required")
     ranges = scenes or require_ranges or "[openmib] range" in log
     fields = ranges or require_fields or copies is not None or "[openmib] body" in log
     require(not fields or details is not None, "shot detail records required")
+    readers = compare_readers(log, expected, route, startup, details, fields, ranges,
+                              scene_rows, scenes, prefixes)
+    return {**readers, "buffer_copy": copies, "file_reads": file_report}
+
+
+def compare_readers(log, expected, route, startup, details, fields, ranges,
+                    scene_rows, scenes, prefixes, load_line=None):
+    """Check nested reads after a level open or the verified full save open."""
     pending = None
     bodies = 0
     verified_ranges = 0
@@ -159,14 +175,14 @@ def compare_trace(log, edition, expected, route, startup, details=None, require_
     scene_log = []
     observed = []
     current = []
-    for line in log.splitlines():
+    for line_number, line in enumerate(log.splitlines()):
         match = re.match(r'^\[io\] READ\s+"C:\\DATA\\(\w+)\.mib"$', line, re.I)
-        if match:
+        if match or line_number == load_line:
             require(pending is None, "missing shot body before next level")
             if not observed:
                 require(current == startup, "unexpected startup shot IDs or positions")
             current = []
-            observed.append((match[1].lower(), current))
+            observed.append((match[1].lower() if match else "save", current))
         elif line.startswith(("[openmib] scene-", "[openmib] prefix-")):
             require(pending is None and observed, "scene range outside scene")
             scene_log.append(line)
@@ -214,7 +230,7 @@ def compare_trace(log, edition, expected, route, startup, details=None, require_
     return {"route": route, "agent_reads": [name.upper() for name in agents],
             "level_reader_calls": sum(len(c) for _, c in observed),
             "pre_level_shot_calls": len(startup), "ids_and_offsets": True,
-            "verified_bodies": bodies, "verified_ranges": verified_ranges, "buffer_copy": copies,
+            "verified_bodies": bodies, "verified_ranges": verified_ranges,
             "prefix_ranges": sum(x.startswith("[openmib] prefix-range ") for x in scene_log),
             "scene_returns": sum(x.startswith("[openmib] scene-end ") for x in scene_log),
             "scene_ranges": sum(x.startswith("[openmib] scene-range ") for x in scene_log),
@@ -226,6 +242,10 @@ def inspect_payload(probe, key, payload, *args):
                             timeout=10, check=False)
     require(result.returncode == 0, f"{key}: {result.stderr.decode(errors='replace')}")
     return json.loads(result.stdout)
+
+
+def inspect_file(probe, key, payload, idx):
+    return file_evidence.check(payload, idx, inspect_payload(probe, key, payload, "--walk"))
 
 
 def inspect_shots(probe, key, payload, idx, scripts=None):
@@ -282,16 +302,18 @@ def compare_teasers(probe, demo, root):
 
 
 def compare_demo(path, probe, retail, retail_payload, retail_pin, sources,
-                 retail_details, newyork_scripts, retail_options, retail_scenes):
+                 retail_details, newyork_scripts, retail_options, retail_scenes, retail_walks,
+                 retail_manager, retail_players):
     pin = json.loads(MANIFEST.with_name("demo.json").read_text(encoding="utf-8"))
     files = demo_members(path, pin["members"])
     for name in ("RWL21.DLL", "RWDL8D21.DLL"):
         require(digest(files[name]) == retail_pin["files"][name.lower()], f"different {name}")
-    indexes, startup = {}, {}
+    indexes, startup, walks = {}, {}, {}
     for name, payload in files.items():
         if not name.endswith((".BIN", ".MIB")):
             continue
         idx = inspect_payload(probe, name, payload)
+        walks[name] = inspect_file(probe, name, payload, idx)
         version = "1.00.22" if name == "AGENTJNY.BIN" else "1.00.26"
         require(idx["version"] == version, f"unexpected demo version for {name}")
         if idx["kind"] == "Shot":
@@ -340,6 +362,11 @@ def compare_demo(path, probe, retail, retail_payload, retail_pin, sources,
     branch = layout_evidence.compare(data, retail_payload, demo_details, retail_details,
                                      startup[9800], retail_options, scripts)
     teaser = demo_details[1149]
+    player_delta = player_evidence.compare_demo(files, walks, retail_players, sources)
+    file_delta = file_evidence.compare_levels(data, walks["NEWYORK.MIB"], retail_payload,
+                                              retail_walks["data/newyork.mib"])
+    image_delta = file_evidence.compare_images(files["MIB.BIN"], walks["MIB.BIN"], retail_manager,
+                                               retail_walks["mib.bin"], data, teaser)
     require((teaser["parent"], teaser["flags"], teaser["camera"], teaser["tail"], teaser["after"])
             == (114, 1, 281345, 0, 281386), "unexpected teaser shot fields")
     same = [i for i in shots if i in retail_details and
@@ -351,6 +378,8 @@ def compare_demo(path, probe, retail, retail_payload, retail_pin, sources,
             "shared_shots": len(set(shots) & set(other)), "teaser_references": refs,
             "italian_source_checked": bool(sources), "details": shot_evidence.summarize(demo_details),
             "layout": layout_evidence.summary({**startup, **demo_details}), "branch": branch,
+            "file_walk": file_evidence.summary(walks), "initial_state": file_delta,
+            "manager_image": image_delta, "players": player_delta,
             "scene_layout": scene_check, "scene_prefixes": prefixes,
             "shared_shot_fields": len(same), "camera_1149": teaser["camera"],
             "teaser_fields": {k: teaser[k] for k in ("parent", "flags", "tail", "after")},
@@ -359,8 +388,10 @@ def compare_demo(path, probe, retail, retail_payload, retail_pin, sources,
 
 def verify(root, probe, sources=None, traces=None, demo=None, teasers=False,
            require_fields=False, copy_mode=None, require_ranges=False, require_scenes=False,
-           require_prefixes=False):
-    require(traces or not (require_fields or copy_mode or require_ranges or require_scenes or require_prefixes),
+           require_prefixes=False, require_files=False, require_inventory=False):
+    require_files = require_files or require_inventory
+    require(traces or not (require_fields or copy_mode or require_ranges or require_scenes or
+                           require_prefixes or require_files),
             "reference checks require --traces")
     pins = json.loads(MANIFEST.read_text(encoding="utf-8"))
     files = read_tree(root)
@@ -379,6 +410,11 @@ def verify(root, probe, sources=None, traces=None, demo=None, teasers=False,
     expected_events = {}
     details = {"": {}}
     scene_rows = {}
+    walks, table_checks, players, placements = {}, [], {}, {}
+    linked_scenes, linked_shots, measured, player_references = set(), set(), {}, []
+    inventory_checks = []
+    frales = None
+    manager_payload = None
     trigger_count = 0
     extra_triggers, repeated_points = [], []
     newyork_scripts = {}
@@ -390,9 +426,18 @@ def verify(root, probe, sources=None, traces=None, demo=None, teasers=False,
         if not key.endswith((".mib", ".bin")):
             continue
         idx = inspect_payload(probe, key, payload)
+        walks[key] = inspect_file(probe, key, payload, idx)
+        if key == "mib.bin":
+            manager_payload = payload
         # Version is checked separately so the original level-index pins remain stable.
         require(idx.pop("version") == "1.00.37", f"unexpected retail version in {key}")
         kind = idx["kind"]
+        if kind in ("Weapon", "Item"):
+            walks[key]["inventory_key"] = file_trace.inventory_key(payload)
+            if source is not None:
+                inventory_checks.append(item_evidence.check(payload, walks[key], key, source))
+        if kind in ("Player", "Level"):
+            players[key] = player_evidence.read(payload, walks[key])
         counts[kind] = counts.get(kind, 0) + 1
         require((kind == "Level") == key.endswith(".mib"), f"wrong type for {key}")
         if kind == "Shot":
@@ -413,6 +458,7 @@ def verify(root, probe, sources=None, traces=None, demo=None, teasers=False,
         if source is not None:
             paths = newyork_scripts if name == "newyork" else {}
             scene_paths = {}
+            table_checks.append(file_evidence.source_check(payload, walks[key], source[f"data/{name}.lvl"]))
             reference = source_index(source, name, repairs, paths, scene_paths)
             require(graph == reference, f"{key}: native index and source graph differ")
         details[name] = inspect_shots(probe, key, payload, idx, paths)
@@ -420,7 +466,18 @@ def verify(root, probe, sources=None, traces=None, demo=None, teasers=False,
                                                 inspect_payload(probe, key, payload, "--scenes"),
                                                 scene_paths)
         prefix_evidence.check(payload, scene_rows[name], inspect_payload(probe, key, payload, "--prefixes"))
+        sid = idx["start"] // 10
+        placements[name] = player_evidence.start_placement(
+            payload, players[key]["body"], scene_rows[name][sid], scene_paths[sid] if scene_paths else None)
+        entry_ids = {"gallery": [101], "hq": []}.get(name, [sid])
+        require(placements[name]["entry_ids"] == entry_ids, f"{key}: starting entrance matches differ")
         if paths is not None:
+            linked_scenes.update(scene_paths.values())
+            linked_shots.update(paths.values())
+            measured.update(disc_evidence.measure(payload, details[name]))
+            player_references.extend(disc_evidence.player_refs(scene_paths, paths))
+            if name == "frales":
+                frales = disc_evidence.frales(payload, details[name], scene_rows[name], source)
             prefix_evidence.source_check(payload, scene_rows[name], scene_paths, source)
             matched, extras, repeats = layout_evidence.compare_triggers(payload, details[name], paths)
             trigger_count += matched
@@ -434,6 +491,8 @@ def verify(root, probe, sources=None, traces=None, demo=None, teasers=False,
         }
     require(counts == {"Level": 8, "Game Manager": 1, "Shot": 3, "Item": 5,
                        "Player": 5, "Weapon": 10}, f"unexpected headers {counts}")
+    require(len({r["inventory_key"] for r in walks.values() if "inventory_key" in r}) == 15,
+            "inventory fingerprints overlap")
     require(levels == pin["levels"], "index differs from verified reference")
     all_shots = {(name, shot): row for name, records in details.items() if name
                  for shot, row in records.items()}
@@ -442,6 +501,8 @@ def verify(root, probe, sources=None, traces=None, demo=None, teasers=False,
             summary["explicit_cameras"] == 165 and summary["brain_markers"] == 11,
             "unexpected shot detail distribution")
     result = {"edition": pin["id"], "root_exe_sha256": exe_hash, "headers": counts,
+              "file_walk": file_evidence.summary(walks),
+              "players": {**player_evidence.retail(players, walks, source), "starts": placements},
               "scene_layout": scene_evidence.totals(scene_rows),
               "scene_prefixes": prefix_evidence.summary(scene_rows),
               "shot_details": summary,
@@ -456,6 +517,11 @@ def verify(root, probe, sources=None, traces=None, demo=None, teasers=False,
     require(result["scene_layout"] == {"scenes": 91, "payload_bytes": 42700, "records":
             {"SceneTransform": 171, "Light": 27, "LightCon": 557}}, "scene distribution differs")
     if source is not None:
+        result["source_tables"] = file_evidence.source_totals(table_checks)
+        result["source_inventory"] = disc_evidence.inventory(
+            source, linked_scenes, linked_shots, details[""], measured, player_references)
+        result["source_inventory"]["frales"] = frales
+        result["source_items"] = item_evidence.totals(inventory_checks, source)
         result["source_objects"] = {"placements": prefixes["members"],
                                     "additional_path_repair": list(prefix_evidence.WEAPON_ALIAS),
                                     "replaced_placement": [152, "GUARD04", 31, 32]}
@@ -468,7 +534,7 @@ def verify(root, probe, sources=None, traces=None, demo=None, teasers=False,
     if demo:
         result["demo"] = compare_demo(demo, probe, *newyork, pin, source,
                                       details["newyork"], newyork_scripts, details[""][9800],
-                                      scene_rows["newyork"])
+                                      scene_rows["newyork"], walks, manager_payload, players)
     if teasers:
         result["teasers"] = compare_teasers(probe, demo, root)
     if traces:
@@ -477,12 +543,16 @@ def verify(root, probe, sources=None, traces=None, demo=None, teasers=False,
         result["runtime"] = [
             compare_trace(path.read_text(encoding="utf-8"), pin["id"], expected_events, route, startup,
                           details, require_fields, copy_mode, require_ranges, scene_rows,
-                          require_scenes, require_prefixes)
+                          require_scenes, require_prefixes, walks, require_files)
             for path, route in zip(traces, routes, strict=True)
         ]
-        require(len({(bool(r["verified_ranges"]), bool(r["scene_returns"]), bool(r["prefix_ranges"]))
+        require(len({(bool(r["verified_ranges"]), bool(r["scene_returns"]), bool(r["prefix_ranges"]),
+                      bool(r["file_reads"]))
                      for r in result["runtime"]}) == 1,
                 "inconsistent range coverage across routes")
+        if require_inventory:
+            require(result["runtime"][0]["file_reads"].get("identified_inventory") == file_trace.INVENTORY,
+                    "missing inventory observations on the first route")
     return result
 
 
@@ -501,6 +571,10 @@ def main():
                     help="require scene returns and all nested shot and scene traces")
     ap.add_argument("--require-prefixes", action="store_true",
                     help="also require all nested reads before the scene entry lists")
+    ap.add_argument("--require-files", action="store_true",
+                    help="require the file header sequence and all file, scene and shot observations")
+    ap.add_argument("--require-inventory", action="store_true",
+                    help="require all file observations and six identified inventory loads")
     ap.add_argument("--copy-mode", choices=("shadow", "native"),
                     help="require complete shot fields and a clean buffered read summary")
     ap.add_argument("--json", action="store_true")
@@ -508,7 +582,7 @@ def main():
     try:
         report = verify(args.root, args.probe, args.sources, args.traces, args.demo, args.teasers,
                         args.require_fields, args.copy_mode, args.require_ranges, args.require_scenes,
-                        args.require_prefixes)
+                        args.require_prefixes, args.require_files, args.require_inventory)
     except (OSError, ValueError, KeyError, zipfile.BadZipFile, subprocess.SubprocessError) as exc:
         print(f"Verification failed: {exc}", file=sys.stderr)
         return 1
@@ -516,11 +590,19 @@ def main():
         print(json.dumps(report, indent=2, sort_keys=True))
         return 0
     print(f"{report['edition']}  |  {sum(report['headers'].values())} compiled headers")
+    files = report["file_walk"]
+    print(f"Walked {files['files']} files to EOF ({files['bytes']:,} bytes, {files['ranges']:,} outer ranges).")
     print("Level       Start   Scenes   Shots")
     for name, row in report["levels"].items():
         print(f"{name:<11} {row['start']:>5} {row['scenes']:>8} {row['shots']:>7}")
     if report["source_check"]:
         print(f"Source order and starts match after {len(report['path_repairs'])} path remaps.")
+        inventory = report["source_inventory"]
+        print(f"Compared {len(inventory['other_shots'])} unlinked level scripts, "
+              f"{inventory['camera_counts']['matched']} with a retail camera match.")
+        items = report["source_items"]
+        print(f"Checked {items['weapons']} weapon and {items['items']} item definitions, "
+              f"including {items['icons']} icons.")
         triggers = report["source_triggers"]
         print(f"Matched {triggers['matched']:,} trigger names and {triggers['coordinates']:,} "
               f"coordinates. {len(triggers['extra_declarations'])} extra declaration in source.")
@@ -538,6 +620,14 @@ def main():
         if returns:
             nested = sum(p["scene_ranges"] for p in report["runtime"])
             print(f"Matched {returns} scene returns and {nested:,} scene entry and light reads.")
+        if report["runtime"][0]["file_reads"]:
+            reads = [p["file_reads"] for p in report["runtime"]]
+            print(f"Matched {sum(p['headers'] for p in reads)} file headers and "
+                  f"{sum(p['ranges'] for p in reads):,} file ranges.")
+            if "identified_inventory" in reads[0]:
+                print("Matched inventory reads", reads[0]["identified_inventory"])
+            elif reads[0]["ambiguous_inventory"]:
+                print("Inventory file identities remain ambiguous in the older trace.")
         prefixes = sum(p["prefix_ranges"] for p in report["runtime"])
         if prefixes:
             print(f"Matched {prefixes:,} nested scene prefix reads.")

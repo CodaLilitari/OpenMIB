@@ -8,6 +8,8 @@ import subprocess
 import sys
 
 import cross_load
+import file_trace
+import save_evidence
 from cross_load import capture, changed_pixels, sha
 from shot_evidence import copy_report, expect
 import verify
@@ -33,20 +35,45 @@ def clock(text):
     return {"samples": int(match[1]), "order": match[2], "ticks": int(match[3])}
 
 
+def mixer(text, ticks):
+    rows = [s for s in text.splitlines() if s.startswith("[openmib-mix]")]
+    if not rows:
+        return None
+    expect(len(rows) == 1, "expected one mixer receipt")
+    m = re.fullmatch(r"\[openmib-mix\] hz=44100 frames=1024 origin=([1-9]\d*) blocks=([1-9]\d*)",
+                     rows[0])
+    expect(m, "invalid mixer receipt")
+    epoch, blocks = map(int, m.groups())
+    expect(epoch < ticks and blocks == (ticks-epoch) * 50 * 44100 // (1024 * 1000000),
+           "wrong mixer block count")
+    return {"origin": epoch, "blocks": blocks, "rate": 44100, "frames": 1024}
+
+
+def timer(text):
+    rows = [s for s in text.splitlines() if s.startswith("[openmib-timer]")]
+    if not rows:
+        return None
+    expect(len(rows) == 1, "expected one multimedia timer receipt")
+    m = re.fullmatch(r"\[openmib-timer\] period_ms=250 starts=([1-9]\d*) fired=([1-9]\d*) "
+                     r"order=([0-9a-f]{16})", rows[0])
+    expect(m and int(m[2]) >= int(m[1]), "invalid multimedia timer receipt")
+    return {"period_ms": 250, "starts": int(m[1]), "fired": int(m[2]), "order": m[3]}
+
+
 def slot(directory):
     return directory / "save" / "SAVES" / "Save0000.MiB"
 
 
-def run_one(binary, mode, phase, script, root, game, edition):
+def run_one(binary, mode, phase, script, root, game, edition, input_save=None):
     directory = root / (phase + "-" + mode)
     caps = directory / "cap"
     caps.mkdir(parents=True)
     save = slot(directory)
     save.parent.mkdir(parents=True)
     if phase == "saveload_load":
-        opposite = "native" if mode == "shadow" else "shadow"
-        original = slot(root / ("saveload_save-" + opposite)).read_bytes()
-        save.write_bytes(original)
+        if input_save is None:
+            input_save = other_save(root, mode)
+        save.write_bytes(input_save)
     args = [binary, "--game-dir", game, "--headless", "--skip-movies", "--lang", "en",
             "--save-dir", directory / "save", "--capture-dir", caps, "--script", script,
             "--max-sec", "120"]
@@ -57,11 +84,38 @@ def run_one(binary, mode, phase, script, root, game, edition):
     log = directory / "host.log"
     log.write_bytes(run.stdout)
     expect(run.returncode == 0, f"{phase}-{mode} exited with {run.returncode}")
-    text = run.stdout.decode("utf8", "replace")
+    return read_one(mode, phase, root, edition, input_save, script)
+
+
+def other_save(root, mode):
+    opposite = "native" if mode == "shadow" else "shadow"
+    return slot(root / ("saveload_save-" + opposite)).read_bytes()
+
+
+def read_one(mode, phase, root, edition, original=None, script=None):
+    directory = root / (phase + "-" + mode)
+    caps = directory / "cap"
+    save = slot(directory)
+    if script is None:
+        script = root / (phase + ".script")
+    expect(script.stat().st_size < 65536 and sha(script.read_bytes()) == SCRIPTS[phase],
+           "wrong script schedule")
+    if phase == "saveload_load" and original is None:
+        original = other_save(root, mode)
+    log = directory / "host.log"
+    expect(log.stat().st_size <= 32*1024*1024, "oversized host log")
+    raw = log.read_bytes()
+    text = raw.decode("utf8", "replace")
     cross_load.check_host(text, edition)
-    receipt = {"log_sha256": sha(run.stdout), "clock": clock(text),
+    receipt = {"log_sha256": sha(raw), "clock": clock(text),
                "copy": copy_report(text, mode), "frames": {}}
+    receipt["mixer"] = mixer(text, receipt["clock"]["ticks"])
+    receipt["timer"] = timer(text)
+    expect(not receipt["timer"] or receipt["mixer"], "timer without mixer")
     lines = text.splitlines()
+    outer = [s for s in lines if s.startswith(file_trace.PREFIX)]
+    if outer:
+        receipt["files"] = sha("\n".join(outer).encode())
     for key, prefix in (("reader", "[openmib]"), ("inputs", "[script] +")):
         events = [s for s in lines if s.startswith(prefix)]
         expect(events, f"no {key} events")
@@ -95,11 +149,60 @@ def comparison(a, b):
             "same_timer_ticks": a["clock"]["ticks"] == b["clock"]["ticks"],
             "same_clock_diagnostic": a["clock"] == b["clock"],
             "same_observations": a["reader"] == b["reader"], "same_copy_totals": same_reads,
+            "same_file_observations": a.get("files") == b.get("files"),
+            "same_mixer": a.get("mixer") == b.get("mixer"),
+            "same_timer": a.get("timer") == b.get("timer"),
             "same_logged_inputs": a["inputs"] == b["inputs"]}
+
+
+def matched(row):
+    return not row["different_images"] and all(row[k] for k in (
+        "same_observations", "same_copy_totals", "same_logged_inputs", "same_timer_ticks",
+        "same_file_observations", "same_mixer", "same_timer"))
+
+
+def load_evidence(root, receipts, probe, edition, prepared):
+    checked = {}
+    for mode in MODES:
+        directory = root / ("saveload_load-" + mode)
+        payload = slot(directory).read_bytes()
+        log = (directory / "host.log").read_bytes()
+        expect(sha(payload) == receipts[mode]["input_sha256"] and sha(log) == receipts[mode]["log_sha256"],
+               "load inputs or log changed")
+        checked[mode] = save_evidence.check_load(probe, payload, log.decode("utf8", "replace"),
+                                                 edition, mode, prepared)
+    return checked
+
+
+def repeated_load(a, b):
+    """Same lane and input, separate directories. Log paths and diagnostic polls may vary."""
+    return a["clock"]["ticks"] == b["clock"]["ticks"] and all(
+        a[k] == b[k] for k in ("input_sha256", "frames", "copy", "inputs", "reader", "files", "timer", "mixer"))
+
+
+def controls(game, probe, edition, hosts, output, saves, prepared):
+    """Run four fresh overlays, or read them when no hosts are supplied."""
+    result = {}
+    script = output / "saveload_load.script"
+    expect(sha(script.read_bytes()) == SCRIPTS["saveload_load"], "control script changed")
+    for origin in MODES:
+        base = output / ("control-from-" + origin)
+        if hosts is None:
+            pair = {m: read_one(m, "saveload_load", base, edition, saves[origin], script) for m in MODES}
+        else:
+            pair = {m: run_one(hosts[m], m, "saveload_load", script, base, game, edition,
+                               input_save=saves[origin]) for m in MODES}
+        expect(all(pair[m]["input_sha256"] == sha(saves[origin]) for m in MODES),
+               "control used the wrong input")
+        pair["comparison"] = comparison(pair["shadow"], pair["native"])
+        pair["loads"] = load_evidence(base, pair, probe, edition, prepared)
+        result[origin] = pair
+    return result
 
 
 def run_all(args):
     game = args.game_dir.resolve(strict=True)
+    require_files = args.require_files or args.save_controls or args.require_inventory
     probe = args.probe.resolve(strict=True)
     scripts = args.scripts.resolve(strict=True)
     hosts = {m: getattr(args, m + "_bin").resolve(strict=True) for m in MODES}
@@ -121,18 +224,62 @@ def run_all(args):
         pair["comparison"] = comparison(pair["shadow"], pair["native"])
         result["phases"][phase] = pair
         print(phase, json.dumps(pair["comparison"]), file=sys.stderr, flush=True)
+    return validate(result, game, probe, output, hosts, require_files, args.require_mixer or args.require_sync,
+                    args.require_sync, args.save_controls, args.require_inventory)
+
+
+def recheck(game, probe, edition, output, require_sync=False, require_controls=False, require_inventory=False):
+    """Recompute a file-traced run from its artifacts. No hosts or saved JSON are executed."""
+    result = {"edition": edition, "hosts": None, "schedules": SCRIPTS, "phases": {}}
+    for phase in SCRIPTS:
+        pair = {m: read_one(m, phase, output, edition) for m in MODES}
+        pair["comparison"] = comparison(pair["shadow"], pair["native"])
+        result["phases"][phase] = pair
+    has_controls = any((output / ("control-from-" + m)).exists() for m in MODES)
+    return validate(result, game, probe, output, None, True, require_sync, require_sync,
+                    has_controls or require_controls, require_inventory)
+
+
+def validate(result, game, probe, output, hosts, require_files, require_mixer, require_sync, save_controls,
+             require_inventory=False):
+    edition = result["edition"]
+    receipts = [pair[m] for pair in result["phases"].values() for m in MODES]
+    for key, required in (("files", require_files), ("mixer", require_mixer), ("timer", require_sync)):
+        present = [bool(row.get(key)) for row in receipts]
+        expect(all(present) or not (required or any(present)), f"missing or mixed {key} observations")
     for mode in MODES:
         paths = [output / (p + "-" + mode) / "host.log" for p in ("part1", "part2")]
-        checked = verify.verify(game, probe, traces=paths, require_fields=True, copy_mode=mode)
+        checked = verify.verify(game, probe, traces=paths, require_fields=True, copy_mode=mode,
+                                require_files=require_files, require_inventory=require_inventory)
+        expect(checked["edition"] == f"retail-{edition}-1.00", "wrong replay edition")
         result[mode + "_traces"] = checked["runtime"]
     saved = result["phases"]["saveload_save"]
     result["same_save"] = saved["shadow"]["save_sha256"] == saved["native"]["save_sha256"]
+    if receipts[0].get("files"):
+        prepared = save_evidence.startup(game, probe, edition)
+        saves = {m: slot(output / ("saveload_save-" + m)).read_bytes() for m in MODES}
+        loaded = result["phases"]["saveload_load"]
+        for mode, other in zip(MODES, reversed(MODES), strict=True):
+            expect(saved[mode]["save_sha256"] == sha(saves[mode]) == loaded[other]["input_sha256"],
+                   "cross-load input changed")
+        result["loads"] = load_evidence(output, loaded, probe, edition, prepared)
+        result["save_comparison"] = save_evidence.differences(
+            result["loads"]["native"]["input"], result["loads"]["shadow"]["input"])
+        if save_controls:
+            result["controls"] = controls(game, probe, edition, hosts, output, saves, prepared)
+            for origin, lane in zip(MODES, reversed(MODES), strict=True):
+                pair = result["controls"][origin]
+                pair["comparison"]["repeats_cross_load"] = repeated_load(loaded[lane], pair[lane])
+            expect(all(bool(pair[m].get(k)) == bool(loaded[m].get(k))
+                       for pair in result["controls"].values() for m in MODES for k in ("files", "mixer", "timer")),
+                   "inconsistent control coverage")
     rows = [phase["comparison"] for phase in result["phases"].values()]
     result["matching_captures"] = sum(r["capture_count"] - len(r["different_images"]) for r in rows)
     result["capture_count"] = sum(r["capture_count"] for r in rows)
-    result["output_match"] = result["same_save"] and all(
-        not r["different_images"] and r["same_observations"] and r["same_copy_totals"]
-        and r["same_logged_inputs"] and r["same_timer_ticks"] for r in rows)
+    # Matching controls never waive a difference in the original pair.
+    result["output_match"] = (result["same_save"] and all(map(matched, rows)) and
+                              all(matched(p["comparison"]) and p["comparison"]["repeats_cross_load"]
+                                  for p in result.get("controls", {}).values()))
     result["same_clock_diagnostics"] = all(r["same_clock_diagnostic"] for r in rows)
     return result
 
@@ -141,6 +288,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("game-dir", "probe", "shadow-bin", "native-bin", "scripts", "out"):
         parser.add_argument("--" + name, type=Path, required=True)
+    parser.add_argument("--require-files", action="store_true", help="reject traces without file observations")
+    parser.add_argument("--require-inventory", action="store_true", help="require inventory fingerprints")
+    parser.add_argument("--require-mixer", action="store_true", help="require clock-driven mixer receipts")
+    parser.add_argument("--require-sync", action="store_true",
+                        help="require both fixed mixer and multimedia timer receipts")
+    parser.add_argument("--save-controls", action="store_true",
+                        help="also load each save in both modes, requires file observations")
     try:
         result = run_all(parser.parse_args())
     except (OSError, ValueError, subprocess.SubprocessError) as exc:

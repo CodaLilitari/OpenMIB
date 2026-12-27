@@ -51,7 +51,36 @@ static int check_prefix(void) {
     return 0;
 }
 
+static int check_file(void) {
+    enum { END = 128 + 4848 + 46 };
+    uint8_t data[END + 1];
+    static const char header[] = "\r\nGigawatt Studios\r\nMen in Black v1.00.37\r\nPlayer File\r\n\r\n\x1a";
+    memset(data, 0, sizeof data);
+    memset(data, '-', 125);
+    memcpy(data, header, sizeof header);
+    data[125] = 1;
+    data[127] = 37;
+    data[128 + 4622] = 0x14;
+    om_file_layout out;
+    unsigned char original[sizeof out];
+    memset(&out, 0xaa, sizeof out);
+    memcpy(original, &out, sizeof out);
+    CHECK(om_walk_file(NULL, END, &out, NULL, NULL));
+    CHECK(om_walk_file(data, END, NULL, NULL, NULL));
+    CHECK(om_walk_file(data, SIZE_MAX, &out, NULL, NULL));
+    CHECK(om_walk_file(data, END+1, &out, NULL, NULL));
+    CHECK(memcmp(original, &out, sizeof out) == 0);
+    for (size_t stop = 0; stop < END; ++stop) {
+        CHECK(om_walk_file(data, stop, &out, NULL, NULL));
+        CHECK(memcmp(original, &out, sizeof out) == 0);
+    }
+    CHECK(!om_walk_file(data, END, &out, NULL, NULL));
+    CHECK(out.end == END && !strcmp(out.index.kind, "Player"));
+    return 0;
+}
+
 int main(void) {
+    CHECK(!check_file());
     CHECK(!check_prefix());
     /* A deliberately unaligned ID, one message and an empty exit. One
        top-level object and another inside the optional trailing brain. */

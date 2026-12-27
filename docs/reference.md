@@ -40,6 +40,12 @@ The assigned ID comes from receiver + 0x10. In `Shot_Read`, calls through 0x0041
 
 For the [first part of each scene](scene-objects.md), use the final link argument `prefixes` in place of `ranges` and pass `--require-prefixes` to the verifier. This adds 14 wrappers from the same edition maps. Script and SoundStatic also serve both contexts. The observer emits `prefix-range` only during a scene outside a nested shot. Even a single such line requires the complete prefix sequence in both logs. The verifier also reports the ordered agent file reads independently of the level sequence.
 
+For the [file walk](file-walk.md), append `files` as the sixth argument and use `--require-files` in the verification command. This includes the earlier wrappers and adds ten for the manager, level and related records. Compare each file's header and reader sequence across the two routes. The verifier distinguishes a stored record boundary from a separately observed call. Equal layouts can leave several possible inventory filenames.
+
+Use `--require-inventory` in place of `--require-files` to reject older traces lacking the inventory fingerprints. With `files` selected, the observer measures the first 128 payload bytes of weapon and item reads on route 1. The [inventory comparison](file-walk.md#which-inventory-files-did-the-reference-read) requires the complete sequence.
+
+To compare the two buffered-copy modes with fixed input and audio scheduling, see [the replay procedure](replay-audio.md). That experiment uses the same `files` argument and a separate build directory.
+
 | New York example | File position, both retail editions |
 | --- | ---: |
 | Scene ID 109 | 101239 |

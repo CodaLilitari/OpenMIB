@@ -16,7 +16,7 @@ static int optional_script(walker *w) {
 }
 
 /* Each tagged object script has a second count for abort clauses. */
-static int scripts(walker *w) {
+int om_script_list(walker *w) {
     uint32_t n;
     if (!count(w, &n, 45)) return 0;
     for (uint32_t i = 0; i < n; ++i) {
@@ -42,11 +42,11 @@ static int animation(walker *w) {
     return 1;
 }
 
-static int object(walker *w) {
+int om_object(walker *w) {
     size_t a = w->s.position;
     if (!skip(w, 72)) return 0;
     finish(w, "Element", a);
-    if (!skip(w, 124) || !optional_block(w, 4) || !scripts(w) || !optional_block(w, 33))
+    if (!skip(w, 124) || !optional_block(w, 4) || !om_script_list(w) || !optional_block(w, 33))
         return 0;
     uint32_t n;
     if (!skip(w, 4415) || !count(w, &n, 66)) return 0;
@@ -61,9 +61,9 @@ static int object(walker *w) {
     return 1;
 }
 
-static int item(walker *w) {
+int om_item(walker *w) {
     size_t a = w->s.position;
-    if (!object(w)) return 0;
+    if (!om_object(w)) return 0;
     for (unsigned j = 0; j < 2; ++j) {
         uint8_t marker;
         if (!om_read_bytes(&w->s, &marker, 1)) return 0;
@@ -78,9 +78,9 @@ static int item(walker *w) {
     return 1;
 }
 
-static int weapon(walker *w) {
+int om_weapon(walker *w) {
     size_t a = w->s.position;
-    if (!item(w) || !skip(w, 54)) return 0;
+    if (!om_item(w) || !skip(w, 54)) return 0;
     size_t b = w->s.position;
     if (!skip(w, 36)) return 0;
     finish(w, "Sound", b);
@@ -89,7 +89,7 @@ static int weapon(walker *w) {
     b = w->s.position;
     if (!skip(w, 36)) return 0;
     finish(w, "Sound", b);
-    if (!skip(w, 14) || !tag(w, 0x0f) || !item(w)) return 0;
+    if (!skip(w, 14) || !tag(w, 0x0f) || !om_item(w)) return 0;
     finish(w, "Weapon", a);
     return 1;
 }
@@ -97,7 +97,7 @@ static int weapon(walker *w) {
 static int pickup(walker *w, uint8_t type) {
     size_t a = w->s.position;
     if (type != 0x04 && type != 0x0d && type != 0x0f) return 0;
-    if (!item(w)) return 0;
+    if (!om_item(w)) return 0;
     if (type == 0x0f) return 1;
     if (!skip(w, type == 0x04 ? 36 : 4)) return 0;
     finish(w, type == 0x04 ? "Ammo" : "Health", a);
@@ -113,17 +113,30 @@ static int actor_inventory(walker *w) {
     }
     if (!count(w, &n, 8832)) return 0;
     for (uint32_t i = 0; i < n; ++i)
-        if (!tag(w, 0x24) || !weapon(w)) return 0;
+        if (!tag(w, 0x24) || !om_weapon(w)) return 0;
     return skip(w, 96);
+}
+
+/* The observed Player payload adds a 46-byte tail to an actor body.
+   Standalone players have no outer tag. Levels prefix this body with 0x18. */
+int om_player(walker *w) {
+    size_t a = w->s.position;
+    if (!om_object(w) || !skip(w, 84)) return 0;
+    finish(w, "Creature", a);
+    if (!actor_inventory(w)) return 0;
+    finish(w, "Actor", a);
+    if (!skip(w, 46)) return 0;
+    finish(w, "Player", a);
+    return 1;
 }
 
 static int member(walker *w) {
     uint8_t type;
     if (!om_read_bytes(&w->s, &type, 1)) return 0;
-    if (type == 0x24) return weapon(w);
+    if (type == 0x24) return om_weapon(w);
     if (type != 0x03 && type != 0x08 && type != 0x17) return pickup(w, type);
     size_t a = w->s.position;
-    if (!object(w) || !skip(w, 84)) return 0;
+    if (!om_object(w) || !skip(w, 84)) return 0;
     finish(w, "Creature", a);
     if (type == 0x03) {
         if (!actor_inventory(w)) return 0;
@@ -142,7 +155,7 @@ const char *om_walk_scene_prefix(const uint8_t *data, size_t length, size_t star
     walker w = {{data, limit, start}, visit, context, 1, 0};
     om_scene_prefix r = {0};
     uint32_t n;
-    if (!scripts(&w)) return "invalid scene scripts";
+    if (!om_script_list(&w)) return "invalid scene scripts";
     if (!word(&w, &n) || n != 3) return "unsupported scene header";
     for (unsigned j = 0; j < 13; ++j)
         if (!tag(&w, 0)) return "unsupported scene header";

@@ -136,7 +136,7 @@ def message(buf, a):
             *struct.unpack_from("<III", buf, a+73))
 
 
-def switch(buf, row, target):
+def switch(buf, row, target, origin=1141):
     name = f"SHOT{target}".encode()
     matches = [(a, b) for a, b in parts(row, "Trigger") if label(buf, a) == name]
     expect(len(matches) == 1, f"missing or ambiguous {name!r} trigger")
@@ -144,8 +144,8 @@ def switch(buf, row, target):
     messages = [(i, message(buf, i)) for i, j in parts(row, "Command", a, b)
                 if j - i == 85 and word(buf, i) == 12 and word(buf, i+5) in (652, 851)]
     expect([fields for _, fields in messages] ==
-           [(652, b"SCENEMGR", b"NONE", 1141, 0, target),
-            (851, b"SCENEMGR", b"WORLDOBJECT", 1141, 0, target)],
+           [(652, b"SCENEMGR", b"NONE", origin, 0, target),
+            (851, b"SCENEMGR", b"WORLDOBJECT", origin, 0, target)],
            "unexpected scene-manager messages")
     return {"trigger": a, "target": target, "messages": [p for p, _ in messages]}
 

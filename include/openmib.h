@@ -38,6 +38,20 @@ typedef struct {
    Only Level and Shot payloads are inspected. No file I/O. */
 const char *om_read_index(const uint8_t *data, size_t length, om_index *out);
 
+/* Positions of count words and tags before the first scene. Offsets refer
+   to the input buffer, never to allocated or serialized C structures. */
+typedef struct {
+    size_t player, globals, global_scripts, movies, palette;
+    size_t variables, scripts, sounds, loading, intro, outro, third, scenes;
+} om_level_tables;
+
+typedef struct {
+    om_index index;
+    om_level_tables tables; /* Level and Save Game */
+    size_t second_image, second_image_end; /* Game Manager only, includes tag */
+    size_t end;
+} om_file_layout;
+
 enum { OM_FIRST_PERSON = 4, OM_NO_BACKPLANE = 2, OM_CAMERA_WORDS = 10 };
 typedef struct {
     uint32_t id, parent, flags;
@@ -61,6 +75,15 @@ typedef struct {
    No string contents or code are evaluated. A visitor is optional. Discard
    its observations if the walk fails. Output is assigned only on success. */
 typedef void (*om_visit_range)(void *context, const char *kind, size_t start, size_t end);
+
+/* Sequentially frame a compiled file or an observed 1.00 test save.
+   Saved games use the current level and shot. Unlike om_read_index, this never
+   searches for a tag, ID or camera. A non-NULL error leaves out untouched.
+   The optional visitor covers records outside the scene and shot walks.
+   Fixed-width opaque payloads are skipped, not semantically validated. */
+const char *om_walk_file(const uint8_t *data, size_t length, om_file_layout *out,
+                         om_visit_range visit, void *context);
+
 const char *om_walk_shot(const uint8_t *data, size_t length, size_t id_offset,
                          size_t limit, om_shot_layout *out, om_visit_range visit, void *context);
 

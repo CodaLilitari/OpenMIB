@@ -36,7 +36,7 @@ static int animation(walker *w) {
     return 1;
 }
 
-static int object(walker *w) {
+int om_object_2d(walker *w) {
     size_t start = w->s.position;
     uint32_t n;
     if (!skip(w, 4) || !count(w, &n, 30)) return 0;
@@ -58,14 +58,14 @@ static int objects(walker *w, int tagged) {
     uint32_t n;
     if (!count(w, &n, tagged ? 18 : 17)) return 0;
     for (uint32_t i = 0; i < n; ++i)
-        if ((tagged && !tag(w, 0x29)) || !object(w)) return 0;
+        if ((tagged && !tag(w, 0x29)) || !om_object_2d(w)) return 0;
     return 1;
 }
 
 static int brain(walker *w) {
     size_t start = w->s.position;
     uint32_t n;
-    if (!skip(w, 4) || !tag(w, 1) || !object(w) || !count(w, &n, 65)) return 0;
+    if (!skip(w, 4) || !tag(w, 1) || !om_object_2d(w) || !count(w, &n, 65)) return 0;
     for (uint32_t i = 0; i < n; ++i) {
         if (!tag(w, 7)) return 0;
         size_t a = w->s.position;

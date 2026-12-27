@@ -10,7 +10,9 @@
 #endif
 
 static void print_index(const om_index *idx) {
-    printf("{\"kind\":\"%s\",\"version\":\"1.00.%02u\"", idx->kind, (unsigned)idx->version_patch);
+    printf("{\"kind\":\"%s\",\"version\":\"1.00", idx->kind);
+    if (idx->version_patch) printf(".%02u", (unsigned)idx->version_patch);
+    printf("\"");
     if (idx->standalone.offset) {
         printf(",\"id\":%" PRIu32 ",\"offset\":%zu",
                idx->standalone.id, idx->standalone.offset);
@@ -31,13 +33,39 @@ static void print_index(const om_index *idx) {
         }
         printf("]");
     }
-    puts("}");
+    printf("}");
 }
 
 static void print_range(void *ctx, const char *name, size_t start, size_t end) {
     int *comma = ctx;
     printf("%s[\"%s\",%zu,%zu]", *comma ? "," : "", name, start, end);
     *comma = 1;
+}
+
+static const char *walk_file(const uint8_t *p, size_t n) {
+    om_file_layout r;
+    const char *err = om_walk_file(p, n, &r, NULL, NULL);
+    if (err) return err;
+    printf("{\"end\":%zu,\"index\":", r.end);
+    print_index(&r.index);
+    if (r.index.scene_count) {
+        const om_level_tables *t = &r.tables;
+        printf(",\"tables\":{\"player\":%zu,\"globals\":%zu,\"global_scripts\":%zu,"
+               "\"movies\":%zu,\"palette\":%zu,\"variables\":%zu,\"scripts\":%zu,"
+               "\"sounds\":%zu,\"loading\":%zu,\"intro\":%zu,\"outro\":%zu,"
+               "\"third\":%zu,\"scenes\":%zu}", t->player, t->globals, t->global_scripts,
+               t->movies, t->palette, t->variables, t->scripts, t->sounds, t->loading,
+               t->intro, t->outro, t->third, t->scenes);
+    }
+    if (r.second_image)
+        printf(",\"second_image\":[%zu,%zu]", r.second_image, r.second_image_end);
+    /* The buffer is immutable. Emit ranges only after the entire walk passed. */
+    printf(",\"ranges\":[");
+    int comma = 0;
+    err = om_walk_file(p, n, &r, print_range, &comma);
+    if (err) return err;
+    puts("]}");
+    return NULL;
 }
 
 static const char *details(const uint8_t *p, size_t n, const om_index *idx, int layout) {
@@ -171,13 +199,25 @@ static const char *bitmaps(const uint8_t *p, size_t n) {
     return NULL;
 }
 
+/* A save has its own header and a variable length SoundMgr payload.
+   Its nested reports use the forward index. Keep the original default
+   index and its search-based comparison limited to compiled files. */
+static const char *detail_index(const uint8_t *data, size_t n, om_index *idx) {
+    if (n < 128 || data[127]) return om_read_index(data, n, idx);
+    om_file_layout r;
+    const char *error = om_walk_file(data, n, &r, NULL, NULL);
+    if (!error) *idx = r.index;
+    return error;
+}
+
 int main(int argc, char **argv) {
     int layout = argc >= 2 && !strcmp(argv[1], "--layout");
     int scene = argc >= 2 && !strcmp(argv[1], "--scenes");
     int prefix = argc >= 2 && !strcmp(argv[1], "--prefixes");
-    int detail = prefix || scene || layout || (argc >= 2 && !strcmp(argv[1], "--details"));
+    int walk = argc >= 2 && !strcmp(argv[1], "--walk");
+    int detail = walk || prefix || scene || layout || (argc >= 2 && !strcmp(argv[1], "--details"));
     if (argc > 2 + detail) {
-        fprintf(stderr, "Usage: openmib-probe [--details|--layout|--scenes|--prefixes] [path] or --bitmaps (binary stdin)\n");
+        fprintf(stderr, "Usage: openmib-probe [--details|--layout|--scenes|--prefixes|--walk] [path] or --bitmaps (binary stdin)\n");
         return 2;
     }
     int compare = argc == 2 && !strcmp(argv[1], "--bitmaps");
@@ -194,12 +234,16 @@ int main(int argc, char **argv) {
     if (input != stdin) fclose(input);
     om_index idx;
     const char *error = failed ? "read failed" :
-        compare ? bitmaps(buffer, n) : om_read_index(buffer, n, &idx);
+        compare ? bitmaps(buffer, n) : walk ? walk_file(buffer, n) :
+        detail ? detail_index(buffer, n, &idx) : om_read_index(buffer, n, &idx);
     if (!error && prefix) error = prefixes(buffer, n, &idx);
     else if (!error && scene) error = scenes(buffer, n, &idx);
-    else if (!error && detail) error = details(buffer, n, &idx, layout);
+    else if (!error && detail && !walk) error = details(buffer, n, &idx, layout);
     free(buffer);
     if (error) { fprintf(stderr, "%s\n", error); return 1; }
-    if (!compare && !detail) print_index(&idx);
+    if (!compare && !detail) {
+        print_index(&idx);
+        puts("");
+    }
     return fflush(stdout) || ferror(stdout) ? 2 : 0;
 }

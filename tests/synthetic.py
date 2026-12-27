@@ -10,6 +10,11 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import verify
+import file_evidence
+import file_trace
+import item_evidence
+import player_evidence
+import save_evidence
 import shot_evidence
 import layout_evidence
 import prefix_evidence
@@ -17,6 +22,7 @@ import scene_evidence
 import cross_load
 import compare_replay
 import demo_setup
+import disc_evidence
 
 PROBE = Path(sys.argv.pop(1)).resolve()
 
@@ -326,6 +332,207 @@ class Layout(unittest.TestCase):
                 path.write_text(text.replace(old, new))
                 with self.assertRaises(ValueError):
                     layout_evidence.compare_triggers(data, {4001: row}, {4001: path})
+
+
+class Sequential(unittest.TestCase):
+    item_tail = bytes(34)
+    effect = bytes(4622) + b"\x14" + bytes(37)
+
+    def walk(self, raw):
+        return verify.inspect_payload(PROBE, "stream", raw, "--walk")
+
+    def player(self, embedded=False):
+        shot = b"\1" + words(4001) if embedded else b"\0"
+        return (b"PLAYER".ljust(196, b"\0") + shot + self.effect[197:] + bytes(84 + 104 + 46))
+
+    def level(self, swap=False):
+        # Use a small player, different counts and an extra movie. No retail
+        # offset other than the fixed prefix will locate the first scene.
+        head = header() + b"UNIT".ljust(10, b"\0") + bytes(76800)
+        head += b"\x18" + self.player(True)
+        head += words(1) + b"#GLOBAL".ljust(33, b"\0") + words(9)
+        head += words(0, 1) + b"\x19" + bytes(71) + bytes(21)
+        head += b"UNIT".ljust(32, b"\0") + b"UNIT.PAL".ljust(978, b"\0")
+        head += words(1) + b"#FLAG".ljust(33, b"\0") + words(7)
+        head += words(1) + b"\x1b" + code(words(34) + bytes(32)) + words(0)
+        head += words(1) + b"\x1c" + bytes(50) + b"\x29" + Layout.obj
+        head += words(1) + b"\x19" + bytes(71) + words(0, 0)
+        tail = Scenes().data(swap)[77140:].replace(b"opaque", words(0, 3) + bytes(19))
+        return head + tail
+
+    def manager(self):
+        return (header("Game Manager") + bytes(2) + words(1) + b"\x15" + bytes(62) +
+                words(1) + b"\x0a" + bytes(57) + words(0) + (b"\x29" + Layout.obj) * 2 +
+                bytes(996) + (b"\x16" + self.effect) * 5 + b"\0")
+
+    def save(self, short=2, fx=1, last=1):
+        raw = self.level()
+        p = self.walk(raw)["tables"]["palette"] - 21
+        head = (b"\r\nGigawatt Studios\r\nMen in Black v1.00\r\nSave Game File\r\n\r\n\x1a\0"
+                .ljust(125, b"-") + bytes([1, 0, 0]))
+        mgr = words(short) + b"\x1f\0" * short
+        for n in (fx, last):
+            mgr += words(n) + (b"\x1d" + bytes(54)) * n
+        return head + b"PRIVATE\0\0\0" + raw[138:p] + mgr + b"UNIT".ljust(9, b"\0") + raw[p+21:]
+
+    def test_save_boundaries(self):
+        for counts in [(2, 1, 1), (0, 0, 0), (5, 2, 0)]:
+            raw = self.save(*counts)
+            row = self.walk(raw)
+            self.assertNotIn("PRIVATE", json.dumps(row))
+            idx = row["index"]
+            self.assertEqual((idx["kind"], idx["version"], idx["level"]), ("Save Game", "1.00", "UNIT"))
+            self.assertNotEqual(run(raw).returncode, 0)
+            end = row["tables"]["palette"] - 9
+            self.assertEqual(layout_evidence.parts(row, "Game"), [(76938, len(raw))])
+            n = 12 + 2*counts[0] + 55*sum(counts[1:])
+            self.assertEqual(layout_evidence.parts(row, "SoundMgr"), [(end-n, end)])
+
+    def test_save_rejects_unsupported_framing(self):
+        raw = self.save()
+        p = self.walk(self.level())["tables"]["palette"] - 21
+        for pos in (35, 65, 127, p, p+4, p+5, p+8, p+12, p+67, p+71, p+126, p+135, -1):
+            damaged = bytearray(raw)
+            damaged[pos] ^= 0x80
+            with self.assertRaises(ValueError, msg=str(pos)):
+                self.walk(damaged)
+        for end in (p, p+4, p+12, p+66, p+71, p+125, p+134, p+135, len(raw)-1):
+            with self.assertRaises(ValueError, msg=str(end)):
+                self.walk(raw[:end])
+
+    def test_forward_ranges_and_manifest(self):
+        data = bytearray(self.level())
+        idx = json.loads(run(data).stdout)
+        row = verify.inspect_file(PROBE, "fixture", data, idx)
+        t = row["tables"]
+        self.assertEqual(file_evidence.describe_level(data, row)["initial_values"]["FLAG"]["value"], 7)
+        self.assertEqual(file_evidence.summary({"level": row})["records"]["Movie"], 2)
+        sound, movie = t["sounds"]+4, t["intro"]+4
+        data[sound+1:sound+51] = (b"STEP".ljust(32, b"\0") + struct.pack("<i", -77) +
+                                  b"T.WAV".ljust(13, b"\0") + b"\1")
+        data[movie+1:movie+72] = (b"START".ljust(32, b"\0") + b"UNIT.AVI".ljust(30, b"\0") +
+                                  b"TEST".ljust(9, b"\0"))
+        text = ("palette unit.pal\nvariables\n{\nflag 7 # comment\n}\n"
+                "sounds\n{\neffects:\nstep t.wav -77 loop\n}\nintromovie test start unit.avi\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "unit.lvl")
+            path.write_text(text)
+            result = file_evidence.source_check(data, row, path)
+            self.assertEqual(result, {"variables": 1, "sounds": 1, "movies": 1, "numeric_exceptions": []})
+            for old, new in [("flag 7", "flag 9"), ("unit.pal", "test.pal"), (" loop", ""),
+                             ("step ", "other "), ("unit.avi", "other.avi"), ("test start", "x start")]:
+                path.write_text(text.replace(old, new))
+                with self.assertRaises(ValueError, msg=old):
+                    file_evidence.source_check(data, row, path)
+            path.write_text(text.replace("-77", "-100"))
+            self.assertEqual(file_evidence.source_check(data, row, path)["numeric_exceptions"],
+                             [["UNIT", "STEP", -100, -77]])
+        row["ranges"][-1][2] -= 1
+        with self.assertRaises(ValueError):
+            file_evidence.check(data, idx, row)
+
+    def test_save_difference_keeps_exact_failure(self):
+        raw = self.save()
+        row, original = save_evidence.inspect(PROBE, raw)
+        _, other = save_evidence.inspect(PROBE, self.save(3, 0, 1))
+        difference = save_evidence.differences(original, other)
+        self.assertFalse(difference["equal"])
+        self.assertTrue(difference["only_sound_manager_differs"])
+        self.assertEqual(difference["changed_lists"], [0, 1])
+        changed = bytearray(raw)
+        changed[132] ^= 4
+        _, title = save_evidence.inspect(PROBE, changed)
+        self.assertFalse(save_evidence.differences(original, title)["same_outside_manager"])
+        self.assertTrue(save_evidence.differences(original, original)["equal"])
+        a, b = original["sound_manager"]
+        for mutated in (raw[a:b-1], raw[a:b+1], words(0xffffffff) + raw[a+4:b],
+                        raw[a:a+4] + b"\0" + raw[a+5:b]):
+            with self.assertRaises(ValueError):
+                save_evidence.audio_lists(mutated, 0, len(mutated))
+        idx = row["index"]
+        shots = verify.inspect_shots(PROBE, "save", raw, idx)
+        scenes = scene_evidence.check(raw, idx, shots, verify.inspect_payload(PROBE, "save", raw, "--scenes"))
+        prefix_evidence.check(raw, scenes, verify.inspect_payload(PROBE, "save", raw, "--prefixes"))
+        self.assertEqual(len(scenes), 2)
+
+    def test_all_six_families(self):
+        item = self.effect + self.item_tail
+        weapon = item + bytes(154) + b"\x0f" + item
+        for raw in (header("Item") + b"\x0f" + item, header("Weapon") + b"\x24" + weapon,
+                    header("Player") + self.player(), Layout.pre + Layout.empty + Details.unset,
+                    self.level(), self.manager()):
+            with self.subTest(kind=raw[42:58]):
+                out = self.walk(raw)
+                self.assertEqual(out["end"], len(raw))
+                self.assertEqual(out["index"], json.loads(run(raw).stdout))
+                for bad in (raw[:-1], raw + b"\0"):
+                    with self.assertRaises(ValueError):
+                        self.walk(bad)
+        a, b = self.walk(self.manager())["second_image"]
+        self.assertEqual(self.manager()[a:b], b"\x29" + Layout.obj)
+
+    def test_ignore_false_tags(self):
+        raw = self.level(swap=True)
+        expected = self.walk(raw)
+        self.assertEqual(expected["index"]["scenes"][0]["id"], 401)
+        p = raw.index(b"#GLOBAL")
+        decoy = b"\x2c" + words(4001, 400, 1)
+        altered = raw[:p+8] + decoy + raw[p+8+len(decoy):]
+        self.assertNotEqual(run(altered).returncode, 0)
+        self.assertEqual(expected, self.walk(altered))
+
+    def test_declared_boundaries(self):
+        raw = self.level()
+        out = self.walk(raw)
+        t = out["tables"]
+        scenes = out["index"]["scenes"]
+        self.assertEqual(t["scenes"] + 4, scenes[0]["offset"])
+        self.assertEqual(t["globals"], 76939 + len(self.player(True)))
+        self.assertEqual(t["variables"] + 4, raw.index(b"#FLAG"))
+        positions = [76938, 77135, 77136, t["globals"], t["globals"]+4, t["movies"],
+                     t["palette"], t["variables"], t["scripts"], t["sounds"]+4,
+                     t["loading"], t["intro"]+4, t["outro"], t["third"], t["scenes"]]
+        for scene in scenes:
+            positions.extend([scene["offset"], scene["offset"]+5, scene["shots"][0]["offset"]-4,
+                              scene["shots"][0]["offset"], scene["shots"][0]["offset"]+5])
+        # Last light starts with a tag followed by its 68-byte payload.
+        for p in positions + [-1, -26, -26-69]:
+            damaged = bytearray(raw)
+            damaged[p] ^= 0x80
+            res = subprocess.run([PROBE, "--walk"], input=damaged, capture_output=True, timeout=5)
+            self.assertEqual((res.returncode, res.stdout), (1, b""), p)
+
+    def test_payload_change_needs_a_source_check(self):
+        data = bytearray(self.level())
+        idx = self.walk(data)["index"]
+        rows = verify.inspect_payload(PROBE, "fixture", data, "--scenes")
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root, "fixture.scn")
+            path.write_text("entrypos 401 1 -2 3 -40\nlight a 1 2 3 9 8 7 30 0.5 45\n"
+                            "light b 1 2 3 9 8 7 31 0.5 45\n")
+            paths = {400: path, 401: path}
+            for row in rows:
+                for (kind, a, b), (name, value) in zip(row["ranges"], scene_evidence.predictions(path),
+                                                       strict=True):
+                    self.assertEqual((kind, b-a), (name, len(value)))
+                    data[a:b] = value
+            shots = verify.inspect_shots(PROBE, "level", data, idx)
+            scene_evidence.check(data, idx, shots, rows, paths)
+            before = self.walk(data)
+            data[-27] ^= 0x80   # Last byte of the final conical light's angle.
+            self.assertEqual(before, self.walk(data))
+            with self.assertRaisesRegex(ValueError, "light differs from text"):
+                scene_evidence.check(data, idx, shots, rows, paths)
+
+    def test_truncation_and_trailing_bytes(self):
+        raw = self.level()
+        for pos in (0, 128, 76937, 77136, len(raw)-40, len(raw)-1, *self.walk(raw)["tables"].values()):
+            with self.assertRaises(ValueError, msg=str(pos)):
+                self.walk(raw[:pos])
+        idx = json.loads(run(raw).stdout)
+        self.assertEqual(idx, json.loads(run(raw + b"\0").stdout))
+        with self.assertRaises(ValueError):
+            self.walk(raw + b"\0")
 
 
 class Scenes(unittest.TestCase):
@@ -702,6 +909,236 @@ class Native(unittest.TestCase):
                      level()[:-4] + struct.pack("<I", 3),
                      level().replace(struct.pack("<BI", 42, 402), b"\0" * 5)):
             self.reject(data)
+
+
+class DiscEvidence(unittest.TestCase):
+    def test_camera_order_and_trigger_multiplicity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp, "sample.sht")
+            cam = "camera Sample 0 1 2 3 4 5 0.5\n"
+            tri = "trigger Test\n{\n" + "".join(f"setpoint {k} {k} 0 0\n" for k in range(4)) + "}\n"
+            src.write_text(cam + tri * 2)
+            buf = bytes(36) + struct.pack("<12f", *(x for n in range(4) for x in (n, 0, 0)))
+            words = shot_evidence.from_script(src)[1]
+            row = {"words": words, "end": len(buf), "ranges": [["Trigger", 0, len(buf)]]}
+            live = disc_evidence.measure(buf, {3001: row})
+            # Two identical source shapes cannot both consume the same compiled polygon.
+            self.assertEqual(disc_evidence.compare(src, live), ("matched", [[3001, 1]]))
+            b = bytearray(buf)
+            b[-1] ^= 1
+            self.assertEqual(disc_evidence.compare(src, disc_evidence.measure(b, {3001: row})),
+                             ("matched", [[3001, 0]]))
+            src.write_text(cam.replace("0.5", "0.75") + tri)
+            self.assertEqual(disc_evidence.compare(src, live), ("unmatched", []))
+            src.write_text(cam.replace("0.5", "0.75 0.5"))
+            self.assertEqual(disc_evidence.compare(src, live), ("other_arity", []))
+            src.write_text("#" + cam)
+            self.assertEqual(disc_evidence.compare(src, live), ("absent", []))
+
+
+class PlayerTables(unittest.TestCase):
+    def test_animation_extra_block_is_after_fields(self):
+        body = bytearray(118)
+        body[36:40] = words(1)
+        body[40:65] = words(4, 1) + b"UNIT.cea".ljust(13, b"\0") + words(2)
+        body[85:101] = words(3, 0, 1, 4)
+        body[102:106] = words(1)
+        body[106:] = bytes(range(12))
+        row = {"ranges": [["Anim", 40, 118], ["Object", 0, 118], ["Player", 0, 118]], "end": 118}
+        data = player_evidence.read(body, row)
+        self.assertEqual(data["animations"], [(b"UNIT.cea", [4, 2, 3, 1, 4], 78, [])])
+        body[102] = 0
+        with self.assertRaises(ValueError):
+            player_evidence.read(body, row)
+
+    def test_item_icons_by_role(self):
+        tokens = ["GameIcon", r"Art\Common\name.bmp", "40", "12", "-3", "18", "1"]
+        raw = bytes(4) + b"NAME.BMP".ljust(13, b"\0") + struct.pack("<5i", 40, 12, 1, -3, 18)
+        self.assertEqual(item_evidence.icon(tokens), raw)
+        self.assertNotEqual(item_evidence.icon(tokens[:-1] + ["0"]), raw)
+        with self.assertRaises(ValueError):
+            item_evidence.icon(tokens[:-1])
+        with self.assertRaises(ValueError):
+            item_evidence.icon(tokens[:1] + ["overlongfilename.bmp"] + tokens[2:])
+
+
+    def test_start_placement_by_shot(self):
+        xyz = struct.pack("<fff", 2.5, -1.25, 0)
+        player = bytes(32) + struct.pack("<i", -90) + xyz * 2
+        payload = player + words(202) + xyz + struct.pack("<i", -90)
+        scene = {"initial": 5013, "ranges": [["SceneTransform", 60, 80]]}
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp, "501.scn")
+            decl = "set wobject Player 5013 2.5 -1.25 0 270.0"
+            src.write_text("set wobject Player 5012 0 1 2 3\n" + decl + " # comment\n")
+            check = player_evidence.start_placement
+            self.assertEqual(check(payload, player, scene, src)["entry_ids"], [202])
+            # A different scene entrance is allowed. Choosing that entrance
+            # instead of the exact starting shot would miss this case.
+            other = payload[:64] + bytes(16)
+            self.assertEqual(check(other, player, scene, src)["entry_ids"], [])
+            for i in (32, 36, 47, 48, 59):
+                altered = bytearray(player)
+                altered[i] ^= 1
+                with self.assertRaises(ValueError):
+                    check(payload, altered, scene, src)
+            for bad in ("#" + decl, decl.replace("5013", "5012"), decl + "\n" + decl,
+                        decl.replace("2.5", "2.6"), decl.replace("270.0", "271")):
+                src.write_text(bad)
+                with self.assertRaises(ValueError):
+                    check(payload, player, scene, src)
+
+
+    def test_player_projection_and_source(self):
+        body = bytearray(330)
+        body[256:260] = words(1)
+        body[260:285] = words(8, 1) + b"UNIT.cea".ljust(13, b"\0") + words(4)
+        body[305:321] = words(1, 0, 3, 5)
+        row = {"ranges": [["Anim", 260, 326], ["Object", 0, 329], ["Player", 0, 330]], "end": 330}
+        p = player_evidence.read(body, row)
+        with tempfile.TemporaryDirectory() as tmp:
+            text = Path(tmp, "test.ply")
+            text.write_text("#unused\nanim models\\unit.rwv 8 4 1 3 5 # comment\n")
+            player_evidence.check_text(p, text)
+            for bad in ("anim unit.rwv 8 4 0 3 5", "anim other.rwv 8 4 1 3 5",
+                        "anim unit.rwv 8 4 1 3 6", "#anim unit.rwv 8 4 1 3 5"):
+                text.write_text(bad)
+                with self.assertRaises(ValueError):
+                    player_evidence.check_text(p, text)
+        embedded = body[:196] + b"\1" + words(4001) + body[197:]
+        embedded[32:60] = bytes(range(28))
+        q = {**p, "body": embedded}
+        player_evidence.embedded(q, p, 4001)
+        for i in (31, 60, 195, 196, 197, 201, -1):
+            changed = bytearray(embedded)
+            changed[i] ^= 1
+            with self.assertRaises(ValueError, msg=str(i)):
+                player_evidence.embedded({**q, "body": changed}, p, 4001)
+        body[256] = 2
+        with self.assertRaises(ValueError):
+            player_evidence.read(body, row)
+
+
+class FileTrace(unittest.TestCase):
+    def setUp(self):
+        self.route = ("newyork", "gallery", "frales", "undergnd", "temple")
+        self.files = {}
+        self.log = []
+        self.boot = []
+        for i, name in enumerate(file_trace.STARTUP + file_trace.ROUTES[self.route]):
+            k = "Manager" if i == 0 else "Shot" if i < 4 else "Level"
+            if k == "Level":
+                self.log.append(r'[io] READ  "C:\DATA\%s"' % Path(name).name)
+            self.log.append(f"[openmib-files] header kind={k} size=220")
+            ranges = []
+            if i == 0:
+                ranges = [["Frame2D", 134, 181], ["Object2D", 133, 182]]
+                self.log.append("[openmib-files] kind=Object2D start=133 end=182")
+            if i >= 4:
+                ranges = [["Movie", 136, 198], ["PlayerMovie", 136, 207],
+                          ["Level", 208, 220], ["Game", 128, 220]]
+                self.log.extend(["[openmib-files] kind=Movie start=136 end=198",
+                                 "[openmib-files] kind=Level start=208 end=220"])
+                if i == 4:
+                    self.log.append("[openmib-files] kind=Game start=128 end=220")
+            self.files[name] = {"index": {"kind": "Game Manager" if i == 0 else k},
+                                "end": 220, "ranges": ranges}
+            if i == 3:
+                self.boot = self.log.copy()
+
+    def test_file_order_and_boundaries(self):
+        log = "\n".join(self.log)
+        result = file_trace.verify(log, self.route, self.files)
+        self.assertEqual(result, {"headers": 9, "ranges": 12, "ambiguous_inventory": []})
+        for bad in (log.replace("end=198", "end=199", 1), log.replace("kind=Game", "kind=Level"),
+                    log.replace("gallery", "frales"), log.replace("size=220", "size=221", 1),
+                    log.replace(" header kind=Shot", " header kind=Level", 1),
+                    "\n".join(self.log[:-1]), log + "\n" + self.log[-1],
+                    log + "\n[openmib-files] malformed", ""):
+            with self.assertRaises(ValueError):
+                file_trace.verify(bad, self.route, self.files)
+        with self.assertRaises(ValueError):
+            verify.verify(None, PROBE, require_files=True)
+
+    def test_inventory_ambiguity_preserved(self):
+        rows = [["Weapon", 129, 11000]]
+        row = {"index": {"kind": "Weapon"}, "end": 11000, "ranges": rows}
+        groups = [("Weapon", 11000, None, rows, None)]
+        plan = [("Weapon", 11000)]
+        result = file_trace.verify_groups(groups, plan, {"a": row, "b": row})
+        self.assertEqual(result["ambiguous_inventory"], [{"ordinal": 1, "kind": "Weapon", "matches": 2}])
+        with self.assertRaises(ValueError):
+            file_trace.verify_groups(groups, plan, {"a": {**row, "end": 10999}})
+
+    def test_inventory_key_distinguishes_same_layout_and_name(self):
+        # Analogous to the same inner name in two nominally different weapons.
+        first = bytearray(256)
+        first[129:135] = b"SAMPLE"
+        second = bytearray(first)
+        second[225] = 1
+        keys = [file_trace.inventory_key(p) for p in (first, second)]
+        self.assertNotEqual(*keys)
+        with self.assertRaises(ValueError):
+            file_trace.inventory_key(first[:-1])
+        log = "[openmib-files] header kind=Weapon size=400 key=" + keys[1]
+        plan = [("Weapon", 400)]
+        rows = {name: {"index": {"kind": "Weapon"}, "end": 400,
+                       "inventory_key": key, "ranges": []}
+                for name, key in zip(("a", "b"), keys)}
+        result = file_trace.verify_groups(file_trace.parse(log), plan, rows)
+        self.assertEqual(result["identified_inventory"], ["b"])
+        self.assertEqual(result["ambiguous_inventory"], [])
+        altered = log.replace(keys[1], "0"*16)
+        for bad in (log.replace("Weapon", "Shot"), altered, log[:-1]):
+            with self.assertRaises(ValueError):
+                file_trace.verify_groups(file_trace.parse(bad), plan, rows)
+        with self.assertRaises(ValueError):
+            file_trace.verify_groups(file_trace.parse(log), plan, {"b": rows["b"], "c": rows["b"]})
+        with self.assertRaises(ValueError):
+            file_trace.verify_groups(file_trace.parse(log + "\n" + log.split(" key=")[0]), plan*2, rows)
+
+    def test_load_requires_full_open_and_all_ranges(self):
+        opened = r'[io] READ  "C:\SAVES\Save0000.MiB"'
+        events = self.boot + [opened]*3 + ["[openmib-files] kind=Game start=76938 end=80000"]
+        row = {"ranges": [["Game", 76938, 80000]]}
+        full, info = save_evidence.load_ranges("\n".join(events), self.files, row)
+        self.assertEqual((full, info["save_ranges"]), (len(events)-2, 1))
+        for bad in (events[:-1], events + [opened], events[:-2]+events[-1:], events[1:],
+                    events[:-2]+events[-2:][::-1], events + [events[-1]]):
+            with self.assertRaises(ValueError):
+                save_evidence.load_ranges("\n".join(bad), self.files, row)
+
+    def test_same_input_control_must_repeat_cross_load(self):
+        a = {"frames": {"scene": "aa"}, "clock": {"ticks": 5, "samples": 12},
+             "copy": {"mode": "native", "bytes": 77, "calls": 2},
+             "input_sha256": "abc", "reader": "r", "files": "f", "log_sha256": "1",
+             "inputs": "keys", "timer": "t", "mixer": "m"}
+        b = {**a, "log_sha256": "2", "clock": {"ticks": 5, "samples": 11}}
+        self.assertTrue(compare_replay.repeated_load(a, b))
+        for key, bad in (("input_sha256", "def"), ("frames", {"scene": "bb"}),
+                         ("clock", {"ticks": 6}), ("files", "g"), ("inputs", "other"),
+                         ("copy", {**a["copy"], "calls": 1}), ("timer", None), ("mixer", None)):
+            self.assertFalse(compare_replay.repeated_load(a, {**b, key: bad}), key)
+
+    def test_timing_evidence(self):
+        mix = "[openmib-mix] hz=44100 frames=1024 origin=1 blocks=43"
+        timer = "[openmib-timer] period_ms=250 starts=2 fired=8 order=abcde01234567890"
+        self.assertIsNone(compare_replay.mixer(timer, 20001))
+        self.assertIsNone(compare_replay.timer(mix))
+        self.assertEqual(compare_replay.mixer(mix, 20001)["blocks"], 43)
+        self.assertEqual(compare_replay.timer(timer)["fired"], 8)
+        for wrong in (mix + "\n" + mix, mix.replace("43", "42"), mix.replace("1024", "512")):
+            with self.assertRaises(ValueError):
+                compare_replay.mixer(wrong, 20001)
+        for wrong in (timer + "\n" + timer, timer.replace("=8", "=1"), timer.replace("250", "1")):
+            with self.assertRaises(ValueError):
+                compare_replay.timer(wrong)
+        a = {"frames": {"a": "abc"}, "clock": {"ticks": 20}, "reader": 1, "inputs": 1,
+             "copy": {"calls": 1, "bytes": 1, "mode": "shadow"}, "files": "a", "mixer": mix, "timer": timer}
+        b = {**a, "copy": {**a["copy"], "mode": "native"}}
+        self.assertTrue(compare_replay.matched(compare_replay.comparison(a, b)))
+        for key in ("timer", "files", "mixer"):
+            self.assertFalse(compare_replay.matched(compare_replay.comparison(a, {**b, key: None})))
 
 
 class Reference(unittest.TestCase):

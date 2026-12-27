@@ -2,7 +2,8 @@
    Calibrate the timeGetTime call site during WinMM startup. Advance only
    on that site's main-thread reads after calibration.
    Use a fixed test seed at the mapped CRT srand call. The system clock,
-   SDL, audio timers, shared libraries and watchdog run normally. */
+   shared libraries and watchdog run normally. Only the optional mixer
+   experiment drives the reference audio callback on this clock. */
 #define _POSIX_C_SOURCE 200809L
 #include <stdatomic.h>
 #include <errno.h>
@@ -16,6 +17,16 @@
 
 #ifndef OM_TEST_CLOCK
 #error Link only with a clock-enabled test binary
+#endif
+
+#ifdef OM_TEST_MIX
+extern void om_audio_tick(uint64_t, uint64_t);
+extern int om_audio_finish(void);
+#endif
+
+#ifdef OM_TEST_TIMER
+extern int om_in_timer(void);
+extern int om_timer_finish(void);
 #endif
 
 extern int __real_clock_gettime(clockid_t, struct timespec *);
@@ -92,19 +103,34 @@ int __wrap_clock_gettime(clockid_t id, struct timespec *result) {
        real thread. Let that thread run during the multimedia self-test. */
     ++samples;
     uint64_t ns = UINT64_C(3600000000000) + elapsed;
+#ifdef OM_TEST_TIMER
+    if (om_in_timer()) {
+        /* A callback can read the clock without advancing or re-entering it. */
+        result->tv_sec = (time_t)(ns / 1000000000u);
+        result->tv_nsec = (long)(ns % 1000000000u);
+        return 0;
+    }
+#endif
     if (g_cur_func == 0x004085c0u) {
         if (!site || (timer_site && timer_site != site)) {
             fprintf(stderr, "[openmib-clock] inconsistent timer site\n");
             _Exit(91);
         }
         timer_site = site;
+#ifndef OM_TEST_TIMER
         int saved = errno;
         struct timespec delay = {0, 1000000};
         while (nanosleep(&delay, &delay) && errno == EINTR) {}
         errno = saved;
+#endif
         elapsed += 1000000u;
     } else if (!timer_site || timer_site == site) {
-        if (timer_site) ++ticks;
+        if (timer_site) {
+            ++ticks;
+#ifdef OM_TEST_MIX
+            om_audio_tick(ticks, step);
+#endif
+        }
         elapsed += step;
     }
     result->tv_sec = (time_t)(ns / 1000000000u);
@@ -114,6 +140,12 @@ int __wrap_clock_gettime(clockid_t id, struct timespec *result) {
 
 int om_clock_finish(void) {
     if (!pthread_equal(main_thread, pthread_self()) || !samples || !ticks) return 0;
+#ifdef OM_TEST_MIX
+    if (!om_audio_finish()) return 0;
+#endif
+#ifdef OM_TEST_TIMER
+    if (!om_timer_finish()) return 0;
+#endif
     fprintf(stderr, "[openmib-clock] step_us=%" PRIu64 " samples=%" PRIu64
             " order=%016" PRIx64 " ticks=%" PRIu64 " seeded=%" PRIu32 "\n",
             step / 1000, samples, order, ticks, seeded);

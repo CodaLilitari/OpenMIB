@@ -1,6 +1,5 @@
 /* Original C11 reader for PC level indexes. See docs/format.md. */
-#include "openmib.h"
-#include "le.h"
+#include "walk.h"
 #include <string.h>
 
 enum { HEADER_SIZE = 128, START_OFFSET = 77136, SCENE = 0x2a, SHOT = 0x2c };
@@ -8,14 +7,16 @@ enum { HEADER_SIZE = 128, START_OFFSET = 77136, SCENE = 0x2a, SHOT = 0x2c };
 static const char *classify(const uint8_t *b) {
     static const char retail[] = "\r\nGigawatt Studios\r\nMen in Black v1.00.37\r\n";
     static const char demo[] = "\r\nGigawatt Studios\r\nMen In Black v1.00.26\r\n";
+    static const char saved[] = "\r\nGigawatt Studios\r\nMen in Black v1.00\r\n";
     static const char early[] = "\r\nGigawatt Studios\r\nMen In Black v1.00.22\r\n";
     static const char suffix[] = " File\r\n\r\n\x1a\0";
     static const char *const kinds[] = {
-        "Game Manager", "Player", "Shot", "Item", "Weapon", "Level"
+        "Game Manager", "Player", "Shot", "Item", "Weapon", "Level", "Save Game"
     };
     if (b[125] != 1 || b[126] != 0) return NULL;
     const char *prefix;
     switch (b[127]) {
+        case 0: prefix = saved; break;
         case 37: prefix = retail; break;
         case 26: prefix = demo; break;
         case 22: prefix = early; break;
@@ -26,6 +27,7 @@ static const char *classify(const uint8_t *b) {
     for (size_t i = 0; i < sizeof kinds / sizeof *kinds; ++i) {
         size_t len = strlen(kinds[i]);
         if (memcmp(b + pos, kinds[i], len)) continue;
+        if ((b[127] == 0) != (strcmp(kinds[i], "Save Game") == 0)) return NULL;
         if (b[127] == 22 && strcmp(kinds[i], "Player")) return NULL;
         if (b[127] == 26 && !strcmp(kinds[i], "Item")) return NULL;
         pos += len;
@@ -64,7 +66,7 @@ static const char *begin_scene(const uint8_t *b, size_t end, uint32_t id,
     return NULL;
 }
 
-const char *om_read_index(const uint8_t *b, size_t n, om_index *out) {
+const char *om_begin_index(const uint8_t *b, size_t n, om_index *out) {
     if (!b || !out || n <= HEADER_SIZE || n > OM_MAX_FILE) return "invalid file size";
     memset(out, 0, sizeof *out);
     out->kind = classify(b);
@@ -77,7 +79,7 @@ const char *om_read_index(const uint8_t *b, size_t n, om_index *out) {
         return NULL;
     }
     if (strcmp(out->kind, "Level")) return NULL;
-    if (n < START_OFFSET + 4) return "short level";
+    if (n < HEADER_SIZE + 10) return "short level";
     size_t name_len = 0;
     while (name_len < 8 && b[HEADER_SIZE + name_len]) {
         uint8_t c = b[HEADER_SIZE + name_len];
@@ -85,6 +87,15 @@ const char *om_read_index(const uint8_t *b, size_t n, om_index *out) {
         out->level[name_len++] = (char)c;
     }
     if (!name_len || b[HEADER_SIZE + name_len]) return "invalid level name";
+    return NULL;
+}
+
+const char *om_read_index(const uint8_t *b, size_t n, om_index *out) {
+    const char *error = om_begin_index(b, n, out);
+    if (error) return error;
+    if (!strcmp(out->kind, "Save Game")) return "use the sequential walk for saves";
+    if (strcmp(out->kind, "Level")) return NULL;
+    if (n < START_OFFSET + 4) return "short level";
     out->start_shot = read32(b + START_OFFSET);
 
     size_t declared = 0;

@@ -8,6 +8,9 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/types.h>
+#ifdef OM_FILES
+#include <sys/stat.h>
+#endif
 #include <unistd.h>
 
 extern ptrdiff_t g_mem_base;
@@ -35,11 +38,50 @@ enum { HISTORY = 32 };
 static _Thread_local struct fill fills[HISTORY];
 static _Thread_local unsigned next_fill;
 
+#ifdef OM_FILES
+/* Only for the 15 pinned inventory candidates. A short non-cryptographic
+   fingerprint of the first 128 payload bytes separates even the two
+   files sharing an internal name. Never print file paths or data. */
+static uint64_t inventory_key(const uint8_t *payload) {
+    uint64_t key = UINT64_C(14695981039346656037);
+    for (unsigned j = 0; j < 128; ++j)
+        key = (key ^ payload[j]) * UINT64_C(1099511628211);
+    return key;
+}
+#endif
+
 extern ssize_t __real_read(int, void *, size_t);
 ssize_t __wrap_read(int fd, void *dest, size_t count) {
     ssize_t n = __real_read(fd, dest, count);
     int saved = errno;
     off_t end = n > 0 ? lseek(fd, 0, SEEK_CUR) : -1;
+#ifdef OM_FILES
+    static const char banner[] = "\r\nGigawatt Studios\r\nMen in Black v1.00.37\r\n";
+    if (n >= 128 && end == n && !memcmp(dest, banner, sizeof banner - 1)) {
+        /* Art and save files may share the studio banner. Log no paths. */
+        static const char *const types[] = {
+            "Game Manager", "Level", "Shot", "Player", "Item", "Weapon"
+        };
+        const char *title = (const char *)dest + sizeof banner - 1;
+        for (size_t i = 0; i < sizeof types / sizeof *types; ++i) {
+            size_t len = strlen(types[i]);
+            if (memcmp(title, types[i], len) || memcmp(title + len, " File\r\n", 7)) continue;
+            struct stat st;
+            if (fstat(fd, &st)) continue;
+            if (!strcmp(types[i], "Weapon") || !strcmp(types[i], "Item")) {
+                if (n < 256) {
+                    fprintf(stderr, "[openmib-files] short inventory fill\n");
+                    continue;
+                }
+                fprintf(stderr, "[openmib-files] header kind=%s size=%jd key=%016" PRIx64 "\n",
+                        types[i], (intmax_t)st.st_size, inventory_key((const uint8_t *)dest + 128));
+            } else {
+                fprintf(stderr, "[openmib-files] header kind=%s size=%jd\n",
+                        i ? types[i] : "Manager", (intmax_t)st.st_size);
+            }
+        }
+    }
+#endif
     fills[next_fill++ % HISTORY] = (struct fill){
         dest, n > 0 ? (size_t)n : 0, n > 0 && end >= n ? end - n : -1
     };
@@ -78,9 +120,22 @@ static void check(int ok, const char *message) {
 #ifdef OM_RANGES
 /* Observe the cursor on both sides of each reader, including those nested
    inside a brain after the marker. Emit children before their containers. */
-enum scope { IN_SHOT, IN_SCENE, IN_PREFIX, SHARED };
+enum scope { IN_SHOT, IN_SCENE, IN_PREFIX, SHARED, IN_FILE };
 static void range(const char *name, enum scope scope, void (*read_part)(void)) {
     const observation *r = active;
+#ifdef OM_FILES
+    if (!r) {
+        uint32_t stream = word(g_esp + 4);
+        int64_t start = id_offset(stream);
+        read_part();
+        int saved = errno;
+        fprintf(stderr, "[openmib-files] kind=%s start=%" PRId64 " end=%" PRId64 "\n",
+                name, start, id_offset(stream));
+        errno = saved;
+        return;
+    }
+    if (scope == IN_FILE) { read_part(); return; }
+#endif
     if (scope == SHARED) scope = r && !r->shot ? IN_PREFIX : IN_SHOT;
     int shot = scope == IN_SHOT;
     if (!r || r->shot != shot || (shot ? (r->stage < 3 || r->stage > 14) : r->stage != 1)) {
@@ -100,6 +155,19 @@ static void range(const char *name, enum scope scope, void (*read_part)(void)) {
     extern void __real_##function(void);                                 \
     void __wrap_##function(void) { range(name, scene, __real_##function); }
 #define EXPAND_PART(function, name, scene) WRAP_PART(function, name, scene)
+#ifdef OM_FILES
+#define FILE_PART(name) EXPAND_PART(OM_##name, #name, IN_FILE)
+FILE_PART(Game)
+FILE_PART(PlayerMovie)
+FILE_PART(Frame2D)
+FILE_PART(Player)
+FILE_PART(Palette)
+FILE_PART(Movie)
+FILE_PART(SoundMgr)
+FILE_PART(Level)
+FILE_PART(Variable)
+FILE_PART(Font)
+#endif
 #define PART(name) EXPAND_PART(OM_##name, #name, IN_SHOT)
 #define SCENE_PART(name) EXPAND_PART(OM_##name, #name, IN_SCENE)
 #ifdef OM_PREFIXES

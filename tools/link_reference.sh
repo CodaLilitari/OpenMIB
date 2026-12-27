@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Link an optional Linux x86-64 experiment from an existing reference build.
 set -euo pipefail
-if [[ $# != 5 && ( $# != 6 || ( $6 != ranges && $6 != prefixes ) ) ]]; then
-    echo "Usage: bash link_reference.sh {it|en} {observe|shadow|native|fixed-shadow|fixed-native} OBJ PCRECOMP OUTPUT [ranges|prefixes]" >&2
+if [[ $# != 5 && ( $# != 6 || ( $6 != ranges && $6 != prefixes && $6 != files ) ) ]]; then
+    echo "Usage: bash link_reference.sh {it|en} {observe|shadow|native|fixed-shadow|fixed-native|fixed-mix-shadow|fixed-mix-native|fixed-sync-shadow|fixed-sync-native} OBJ PCRECOMP OUTPUT [ranges|prefixes|files]" >&2
     exit 2
 fi
 root=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -27,7 +27,7 @@ if [[ $# == 6 ]]; then
         en) addresses=(00418140 00421FD0 00439F00 00418260 00436020 0041FB40 0041CD90 00433F20 00436810 00418320 0042EDB0 00438880) ;;
     esac
     extra+=(-DOM_RANGES)
-    if [[ $6 == prefixes ]]; then
+    if [[ $6 == prefixes || $6 == files ]]; then
         # Two readers already used for shots also appear here (Script and SoundStatic).
         names+=(Anim Model Sound Health Ammo Weapon Item Element Actor ScrptObj Object Platform Creature Sprite2D)
         case $1 in
@@ -36,20 +36,37 @@ if [[ $# == 6 ]]; then
         esac
         extra+=(-DOM_PREFIXES)
     fi
+    if [[ $6 == files ]]; then
+        names+=(Game PlayerMovie Frame2D Player Palette Movie SoundMgr Level Variable Font)
+        case $1 in
+            it) addresses+=(004046E0 00408A20 00408B60 0040FF50 00410320 00417330 0041F4C0 00432340 0043F220 0043F7B0) ;;
+            en) addresses+=(004046E0 00408A20 00408B60 0040FF50 00410320 00417320 0041F4B0 00432350 0043F230 0043F6D0) ;;
+        esac
+        extra+=(-DOM_FILES)
+    fi
     for i in "${!names[@]}"; do
         extra+=("-DOM_${names[i]}=sub_${addresses[i]}" "-Wl,--wrap=sub_${addresses[i]}")
     done
 fi
 case "$mode" in
     observe) ;;
-    shadow|native|fixed-shadow|fixed-native)
-        kind=${mode#fixed-}
+    shadow|native|fixed-shadow|fixed-native|fixed-mix-shadow|fixed-mix-native|fixed-sync-shadow|fixed-sync-native)
+        kind=${mode##*-}
         extra+=("-DOM_${kind^^}" -isystem "$chain/runtime/recomp32"
                 "$root/tools/buffer_bridge.c" "$root/src/stream.c"
                 -Wl,--wrap=sub_004031A0 -Wl,--wrap=_exit)
         if [[ $mode == fixed-* ]]; then
             extra+=(-DOM_TEST_CLOCK "-Wl,--wrap=sub_$seed" -Wl,--wrap=clock_gettime
                     -Wl,--wrap=hle_mono_ns "$root/tools/replay_clock.c")
+            if [[ $mode == fixed-sync-* ]]; then
+                extra+=(-DOM_TEST_TIMER -isystem "$chain/runtime/win32hle" -Wl,--wrap=win32hle_register
+                        "$root/tools/replay_timer.c")
+            fi
+            if [[ $mode == fixed-mix-* || $mode == fixed-sync-* ]]; then
+                read -r -a flags <<< "$(pkg-config --cflags sdl2)"
+                extra+=(-DOM_TEST_MIX "${flags[@]}" -Wl,--wrap=SDL_OpenAudioDevice
+                        -Wl,--wrap=SDL_PauseAudioDevice "$root/tools/replay_audio.c")
+            fi
         fi
         ;;
     *) echo "Unknown mode." >&2; exit 2 ;;

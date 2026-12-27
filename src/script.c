@@ -33,7 +33,7 @@ static int scene_command(walker *w, uint32_t op) {
     uint8_t flags;
     switch (op) {
     case 1: return expression(w, 0) && skip(w, 33);
-    case 11: case 31: return skip(w, 32);
+    case 11: case 31: case 34: return skip(w, 32);
     case 14: case 26: return expression(w, 0) && skip(w, 4);
     case 15: return triple(w) && skip(w, 16);
     case 17: return skip(w, 4) && expression(w, 0) && expression(w, 0) && skip(w, 8);

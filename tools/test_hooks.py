@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 from typing import Literal
 
+import compare_replay
+import file_evidence
 import layout_evidence
 import prefix_evidence
 import scene_evidence
@@ -24,9 +26,14 @@ class Hooks:
         self.require_ranges = args.require_ranges
         self.require_scenes = args.require_scenes
         self.require_prefixes = args.require_prefixes
+        self.require_files = args.require_files
+        self.require_inventory = args.require_inventory
+        self.require_sync = args.require_sync
+        self.require_controls = args.require_controls
         self.copy_mode = args.copy_mode
         self.sources = args.sources
         self.traces = {"it": args.it_traces, "en": args.en_traces}
+        self.replays = {"it": args.it_replay, "en": args.en_replay}
         self.smoke = {"it": args.it_smoke, "en": args.en_smoke}
         self.pins = json.loads(verify.MANIFEST.read_text(encoding="utf-8"))
 
@@ -34,7 +41,8 @@ class Hooks:
         """Rerun the native reader and configured source, demo and saved trace comparisons."""
         report = verify.verify(self.roots[edition], self.probe, self.sources, self.traces[edition],
                                self.demo, self.teasers, self.require_fields, self.copy_mode,
-                               self.require_ranges, self.require_scenes, self.require_prefixes)
+                               self.require_ranges, self.require_scenes, self.require_prefixes,
+                               self.require_files, self.require_inventory and bool(self.traces[edition]))
         verify.require(report["edition"] == self.pins[edition]["id"], "incorrect edition binding")
         return {"ok": True, "edition": report["edition"],
                 "compiled_inputs": sum(report["headers"].values()),
@@ -43,7 +51,9 @@ class Hooks:
                 "sources_checked": report["source_check"], "path_remaps": len(report["path_repairs"]),
                 "shot_details": report["shot_details"], "saved_traces": report.get("runtime"),
                 "level_layout": report["level_layout"], "standalone_layout": report["standalone_layout"],
-                "source_triggers": report.get("source_triggers"),
+                "file_walk": report["file_walk"], "source_tables": report.get("source_tables"),
+                "source_inventory": report.get("source_inventory"), "source_items": report.get("source_items"),
+                "source_triggers": report.get("source_triggers"), "players": report["players"],
                 "scene_layout": report["scene_layout"], "scene_prefixes": report["scene_prefixes"],
                 "source_objects": report.get("source_objects"),
                 "demo": report.get("demo"), "teasers": report.get("teasers")}
@@ -60,6 +70,15 @@ class Hooks:
         if level == "newyork" and self.demo:
             pins = json.loads(verify.MANIFEST.with_name("demo.json").read_text(encoding="utf-8"))
             yield "demo", verify.demo_members(self.demo, pins["members"])["NEWYORK.MIB"]
+
+    def inspect_level(self, edition: Edition, level: Level) -> dict:
+        """Inspect embedded player length, table boundaries and local starting values."""
+        result = {"edition": edition, "level": level}
+        for key, data in self._levels(edition, level):
+            idx = verify.inspect_payload(self.probe, key, data)
+            row = verify.inspect_file(self.probe, key, data, idx)
+            result[key] = file_evidence.describe_level(data, row)
+        return result
 
     def inspect_scene(self, edition: Edition, level: Level, scene: int) -> dict:
         """Compare scene objects, boundaries, shots, entry IDs and lights across builds."""
@@ -117,6 +136,28 @@ class Hooks:
                        self.pins[edition]["files"]["mib.exe"], "incorrect edition binding")
         return {"edition": edition, **verify.compare_teasers(self.probe, self.demo, root)}
 
+    def check_replay(self, edition: Edition) -> dict:
+        """Recheck file-traced logs, captures and save overlays. No game execution."""
+        root = self.replays[edition]
+        verify.require(root is not None, "no replay directory configured")
+        report = compare_replay.recheck(self.roots[edition], self.probe, edition, root,
+                                        self.require_sync, self.require_controls, self.require_inventory)
+        save = report["phases"]["saveload_save"]
+        return {"edition": edition, "ok": report["output_match"], "source": "saved replay files",
+                "capture_count": report["capture_count"], "matching_captures": report["matching_captures"],
+                "clock_diagnostics_match": report["same_clock_diagnostics"],
+                "inventory": {m: report[m + "_traces"][0]["file_reads"] for m in compare_replay.MODES},
+                "save": report["save_comparison"], "saves": {
+                    m: {"bytes": save[m]["save_bytes"], "sha256": save[m]["save_sha256"]}
+                    for m in compare_replay.MODES},
+                "phases": {key: {"comparison": pair["comparison"], "mixer": pair["native"]["mixer"],
+                                 "timer": pair["native"]["timer"]}
+                           for key, pair in report["phases"].items()},
+                "loads": {m: {k: row[k] for k in ("save_ranges", "scene_returns", "verified_bodies",
+                                                   "verified_ranges", "prefix_ranges", "scene_ranges")}
+                          for m, row in report["loads"].items()},
+                "controls": {m: pair["comparison"] for m, pair in report.get("controls", {}).items()}}
+
     def check_smoke(self, edition: Edition) -> dict:
         """Check the configured saved smoke JSON. No game launch. Edition is the operator's label."""
         report = self.smoke[edition]
@@ -134,6 +175,7 @@ def main():
     for name in ("it", "en"):
         parser.add_argument("--" + name, required=True, type=Path)
         parser.add_argument("--" + name + "-smoke", type=Path)
+        parser.add_argument("--" + name + "-replay", type=Path)
         parser.add_argument("--" + name + "-traces", nargs=2, type=Path)
     parser.add_argument("--sources", type=Path)
     parser.add_argument("--demo", type=Path)
@@ -142,9 +184,17 @@ def main():
     parser.add_argument("--require-ranges", action="store_true")
     parser.add_argument("--require-scenes", action="store_true")
     parser.add_argument("--require-prefixes", action="store_true")
+    parser.add_argument("--require-files", action="store_true")
+    parser.add_argument("--require-inventory", action="store_true", help="require inventory observations in configured traces and replays")
+    parser.add_argument("--require-sync", action="store_true", help="require synchronized replay receipts")
+    parser.add_argument("--require-controls", action="store_true", help="require both saved control pairs")
     parser.add_argument("--copy-mode", choices=("shadow", "native"))
     parser.add_argument("--serve", action="store_true", help="serve MCP over stdio instead of one JSON run")
     args = parser.parse_args()
+    if args.require_inventory and not (args.it_replay or args.en_replay or args.it_traces or args.en_traces):
+        parser.error("inventory observations need at least one trace pair or replay directory")
+    if (args.require_sync or args.require_controls) and not (args.it_replay or args.en_replay):
+        parser.error("replay requirements need --it-replay or --en-replay")
     hooks = Hooks(args)
     if args.serve:
         from mcp.server.fastmcp import FastMCP
@@ -152,8 +202,8 @@ def main():
 
         server = FastMCP("OpenMIB local checks")
         hints = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
-        for tool in (hooks.verify_edition, hooks.inspect_scene, hooks.inspect_shot,
-                     hooks.compare_teasers, hooks.check_smoke):
+        for tool in (hooks.verify_edition, hooks.inspect_level, hooks.inspect_scene, hooks.inspect_shot,
+                     hooks.compare_teasers, hooks.check_replay, hooks.check_smoke):
             server.add_tool(tool, annotations=hints)
         server.run(transport="stdio")
         return 0
@@ -165,6 +215,9 @@ def main():
         if hooks.smoke[ed]:
             row["smoke"] = hooks.check_smoke(ed)
             passed = passed and row["smoke"]["ok"]
+        if hooks.replays[ed]:
+            row["replay"] = hooks.check_replay(ed)
+            passed = passed and row["replay"]["ok"]
         results[ed] = row
     print(json.dumps(results, indent=2))
     return 0 if passed else 1

@@ -1,0 +1,85 @@
+"""Measure standalone items, weapons and the nested effect objects from local declarations."""
+from pathlib import PureWindowsPath
+import struct
+
+from file_evidence import field
+from layout_evidence import parts
+import player_evidence
+from shot_evidence import expect
+
+
+def icon(tokens):
+    expect(len(tokens) == 7, "invalid item icon")
+    _, path, width, height, x, y, flag = tokens
+    name = field(PureWindowsPath(path).name, 13)
+    return bytes(4) + name + struct.pack("<5i", *map(int, (width, height, flag, x, y)))
+
+
+def declarations(path):
+    known = {"object", "scale", "highpoly", "gameicon", "invicon", "ammo", "ammomax",
+             "kickback", "attackvariation", "weaponeffect", "soundfire", "soundempty"}
+    result = {}
+    for raw in path.read_text(encoding="latin1").splitlines():
+        w = raw.partition("#")[0].split()
+        if w and w[0].lower() in known:
+            key = w[0].lower()
+            expect(key not in result and len(w) >= 2, "unexpected inventory declaration")
+            result[key] = w
+    return result
+
+
+def body(data, row, a, b, script):
+    decl = declarations(script)
+    expect(len(decl["object"]) == 3 and field(decl["object"][2], 32) == data[a:a+32],
+           "item name differs")
+    expect(struct.pack("<f", float(decl["scale"][1])) == data[a+96:a+100], "item scale differs")
+    model = PureWindowsPath(decl["highpoly"][1])
+    (start, stop), = parts(row, "Model", a, b)
+    expect(model.suffix.lower() == ".rwx" and field(model.with_suffix(".cem").name, 32) == data[start:stop],
+           "item model differs")
+    obj = player_evidence.read_object(data, row, a, b)
+    player_evidence.check_text(obj, script)
+    return decl, len(obj["animations"])
+
+
+def check(data, row, key, sources):
+    kind = row["index"]["kind"]
+    weapon = kind == "Weapon"
+    items = parts(row, "Item")
+    expect(kind in ("Item", "Weapon") and len(items) == 1+int(weapon), "incorrect inventory bodies")
+    a, b = items[0]
+    definition = sources[key[:-4]+(".wpn" if weapon else ".itm")]
+    decl, animations = body(data, row, a, b, definition)
+    expect(decl["object"][1] == ("41" if weapon else "40"), "wrong declared inventory type")
+    sprites = parts(row, "Sprite2D", a, b)
+    expect(len(sprites) == 2, "expected two inventory icons")
+    for (start, stop), role in zip(sprites, ("gameicon", "invicon"), strict=True):
+        expect(icon(decl[role]) == data[start:stop], "item icon differs")
+    effect, nested = None, 0
+    if weapon:
+        initial = struct.pack("<iif", int(decl["ammo"][1]), int(decl["ammomax"][1]),
+                              float(decl["kickback"][1]) if "kickback" in decl else 0)
+        expect(data[b:b+12] == initial and data[b+14:b+18] == struct.pack("<i", int(decl["attackvariation"][1])),
+               "numeric weapon fields differ")
+        effect = decl["weaponeffect"][1].lower().replace("\\", "/")
+        # Only index the pinned dictionary. Do not open a path supplied by a declaration.
+        expect(effect in sources and effect.endswith(".dat") and
+               data[b+22:b+54] == field(PureWindowsPath(effect).name, 32), "weapon effect differs")
+        sounds = parts(row, "Sound")
+        expect(sounds == [(b+54, b+90), (b+104, b+140)], "weapon sound positions differ")
+        for (_, end), label in zip(sounds, ("soundfire", "soundempty"), strict=True):
+            expect(data[end:end+13] == field(PureWindowsPath(decl[label][1]).name, 13), "sound name differs")
+        start, stop = items[1]
+        _, nested = body(data, row, start, stop, sources[effect])
+    return {"animations": animations, "effect": effect, "nested": nested, "icons": len(sprites)}
+
+
+def totals(rows, sources):
+    expect(sources["data/shotgun.itm"].read_bytes() == sources["data/shotgun.wpn"].read_bytes(),
+           "shotgun declarations differ")
+    effects = [r["effect"] for r in rows if r["effect"]]
+    counts = {name: sum(r[name] for r in rows) for name in ("animations", "nested", "icons")}
+    expect(len(rows) == 15 and len(effects) == 10 and len(set(effects)) == 8
+           and counts == {"animations": 31, "nested": 20, "icons": 30}, "inventory field counts differ")
+    return {**counts, "weapons": len(effects), "items": len(rows)-len(effects),
+            "effect_definitions": len(set(effects)), "shotgun_sources_identical": True}

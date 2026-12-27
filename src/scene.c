@@ -1,14 +1,12 @@
-/* Bound the shot sequence from the entry transforms to the final light.
-   The scene prefix and the location of the first shot still need an index. */
-#include "openmib.h"
-#include "le.h"
+/* Independently check the entry list backwards from the indexed shots. */
+#include "walk.h"
 
-enum { TRANSFORM = 0x2b, TRANSFORM_BYTES = 21, FOOTER_BYTES = 26 };
+enum { TRANSFORM = 0x2b, TRANSFORM_BYTES = 21 };
 
-static int footer(const uint8_t *p, const om_index *idx) {
+int om_level_footer(const uint8_t *p, const om_index *idx) {
     if (p[0] != 1 || read32(p+1) != idx->start_shot / 10 ||
         p[5] || read32(p+6) != idx->start_shot) return 0;
-    for (size_t j = 10; j < FOOTER_BYTES; ++j) if (p[j]) return 0;
+    for (size_t j = 10; j < OM_FOOTER_BYTES; ++j) if (p[j]) return 0;
     return 1;
 }
 
@@ -30,15 +28,15 @@ static int entries(const uint8_t *d, size_t from, size_t first, om_scene_layout 
 
 const char *om_walk_scene(const uint8_t *d, size_t n, const om_index *idx,
                           size_t i, om_scene_layout *out, om_visit_range visit, void *context) {
-    if (!d || !idx || !out || n > OM_MAX_FILE || n < FOOTER_BYTES ||
+    if (!d || !idx || !out || n > OM_MAX_FILE || n < OM_FOOTER_BYTES ||
         i >= idx->scene_count || idx->scene_count > OM_MAX_SCENES || idx->shot_count > OM_MAX_SHOTS)
         return "invalid scene arguments";
     const om_scene *s = &idx->scenes[i];
-    size_t stop = i+1 < idx->scene_count ? idx->scenes[i+1].offset : n - FOOTER_BYTES;
-    if (stop > n - FOOTER_BYTES || s->offset > stop || stop - s->offset < 5 ||
+    size_t stop = i+1 < idx->scene_count ? idx->scenes[i+1].offset : n - OM_FOOTER_BYTES;
+    if (stop > n - OM_FOOTER_BYTES || s->offset > stop || stop - s->offset < 5 ||
         d[s->offset] != 0x2a || read32(d + s->offset + 1) != s->id)
         return "invalid scene window";
-    if (i+1 == idx->scene_count && !footer(d + stop, idx)) return "level footer differs";
+    if (i+1 == idx->scene_count && !om_level_footer(d + stop, idx)) return "level footer differs";
     if (!s->shot_count || s->first_shot >= idx->shot_count ||
         s->shot_count > idx->shot_count - s->first_shot) return "invalid shot group";
     const om_shot *shots = &idx->shots[s->first_shot];
@@ -62,32 +60,42 @@ const char *om_walk_scene(const uint8_t *d, size_t n, const om_index *idx,
         pos = shot.end;
     }
     r.shots_end = pos;
+    walker w = {{d, stop, pos}, visit, context, 0, 0};
+    const char *error = om_after_shots(&w, s->id, idx->start_shot, &r);
+    if (error) return error;
+    if (w.s.position != stop) return "scene end differs";
+    *out = r;
+    return NULL;
+}
+
+const char *om_after_shots(walker *w, uint32_t id, uint32_t start_shot,
+                           om_scene_layout *out) {
+    const uint8_t *d = w->s.data;
+    size_t pos = w->s.position, stop = w->s.length;
     /* Gallery starts in 201 even though 104 is first in file order. */
-    if (s->id == idx->start_shot / 10) {
-        if (stop - pos < 5 || d[pos] != 1 || read32(d + pos+1) != idx->start_shot)
+    if (id == start_shot / 10) {
+        if (stop - pos < 5 || d[pos] != 1 || read32(d + pos+1) != start_shot)
             return "initial shot differs";
-        r.initial = idx->start_shot;
+        out->initial = start_shot;
         pos += 5;
     } else {
         if (pos == stop || d[pos] != 0) return "unexpected initial shot";
         ++pos;
     }
     if (stop - pos < 5 || d[pos] != 0) return "unsupported light prefix";
-    r.light_list = ++pos;
-    r.light_count = read32(d + pos);
+    out->light_list = ++pos;
+    out->light_count = read32(d + pos);
     pos += 4;
-    if (r.light_count > (stop - pos) / 53) return "invalid light count";
-    for (size_t j = 0; j < r.light_count; ++j) {
+    if (out->light_count > (stop - pos) / 53) return "invalid light count";
+    for (size_t j = 0; j < out->light_count; ++j) {
         if (pos == stop) return "missing light";
         unsigned tag = d[pos++];
         if (tag != 0x12 && tag != 0x13) return "unsupported light";
         size_t bytes = tag == 0x12 ? 52 : 68;
         if (bytes > stop - pos) return "short light";
-        if (visit) visit(context, tag == 0x12 ? "Light" : "LightCon", pos, pos+bytes);
+        if (w->visit) w->visit(w->context, tag == 0x12 ? "Light" : "LightCon", pos, pos+bytes);
         pos += bytes;
     }
-    if (pos != stop) return "scene end differs";
-    r.end = pos;
-    *out = r;
+    out->end = w->s.position = pos;
     return NULL;
 }

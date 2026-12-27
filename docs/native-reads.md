@@ -43,6 +43,10 @@ The [revised test clock](../tools/replay_clock.c) learns the timer site during t
 
 **Both editions matched 32 of 32 captured RGB frames**, the saved bytes within each pair, the logged inputs, ordered reader observations, timer ticks and copy totals. The fixed-step saves were 482,463 bytes and cross-loaded in both directions. A second full run reproduced every capture and save digest within each edition. Both comparisons recorded 1,506,051 and 946,051 timer ticks for the two level routes, 626,111 for the save and 242,131 for the reload. Some runs still differed in the order or number of auxiliary clock queries. Audio output, frame submission counts and unsampled frames are outside this comparison. The test establishes neither complete determinism nor a standalone game.
 
+### A later mismatch
+
+A [repeat with file observations](replay-audio.md) matched all 32 Italian images and failed the save comparison. Even the same host produced different lengths. The difference fell entirely within the sound manager. The original result above describes the runs we inspected then. Use the newer synchronized experiment to test repeatability with both the mixer and the periodic callback on the fixed clock.
+
 ## Reproduce with local inputs
 
 Use the paths and build versions from the [reference procedure](reference.md). `REF` is the separate recompilation checkout, `STOCK` its executable and `CD` the appropriate local disc root with movies. Use trusted binaries, an external scratch directory, and the matching edition throughout. The smoke scripts run with `--lang en` in both editions. Language selection is independent of the executable fingerprint.
