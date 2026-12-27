@@ -7,11 +7,13 @@
 !*.h
 !*.cmake
 !/tools/link_reference.sh
+!/tools/link_campaign.sh
 !CMakeLists.txt
 !.gitignore
 !.gitattributes
 !/.recomp.json
 !/data/editions.json
+!/data/campaign.json
 !/data/demo.json
 !/data/setup.json
 !/data/release.json
