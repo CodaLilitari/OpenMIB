@@ -116,11 +116,11 @@ def startup(game, probe, edition):
     return indexes, shots, calls, arctic_reference(files, pins, probe)
 
 
-def load_ranges(log, indexes, row):
+def load_ranges(log, indexes, row, slot=0):
     """The two preview opens do not have full reader calls or a header receipt."""
     lines = log.splitlines()
     opens = [i for i, line in enumerate(lines)
-             if re.fullmatch(r'\[io\] READ\s+"C:\\SAVES\\Save0000\.MiB"', line, re.I)]
+             if re.fullmatch(rf'\[io\] READ\s+"C:\\SAVES\\Save{slot:04d}\.MiB"', line, re.I)]
     expect(len(opens) == 3, "expected two preview opens and one full load")
     full = opens[-1]
     before = file_trace.parse("\n".join(lines[:full]))

@@ -27,6 +27,13 @@ ACTIONS = {
     "ny_idle": "2cf1ca4900848cf17f51f0484709508d649ff38b5f5096dffe62602225e3aedd",
     "ny_fire": "5b0734413f86ce3b33eb001a8b82261e7a0af76656f4b41cfa28c77e9296691d",
 }
+# Separate weapon trials. A control and a live trigger use identical saves.
+FOLLOW_UP = {
+    "ny_resume": "b5215750149b0e7c81a0c5bf8bc372a09a8a8eca0f1f951ae94330e85ad7b8ad",
+    "ny_again": "f69d7837e8597f70236ac3456da540a60b9a196ec09836798c11bc5b24c324b2",
+    "ny_second_load": "ca445ccc06d7aa4806343edab9efe1aab5a85063ced346589e23e1946f2a3b4e",
+    "ny_empty": "8a5ffb122e5e96b6bdb918108d2befc6b06bca081a59f4cd171ba0bf49378ca3",
+}
 MODES = ("shadow", "native")
 
 
@@ -104,11 +111,11 @@ def timer(text):
     return {"period_ms": 250, "starts": int(m[1]), "fired": int(m[2]), "order": m[3]}
 
 
-def slot(directory):
-    return directory / "save" / "SAVES" / "Save0000.MiB"
+def slot(directory, index=0):
+    return directory / "save" / "SAVES" / f"Save{index:04d}.MiB"
 
 
-def run_one(binary, mode, phase, script, root, game, edition, input_save=None, plan=None):
+def run_one(binary, mode, phase, script, root, game, edition, input_save=None, plan=None, *, slots=()):
     directory = root / (phase + "-" + mode)
     caps = directory / "cap"
     caps.mkdir(parents=True)
@@ -118,6 +125,11 @@ def run_one(binary, mode, phase, script, root, game, edition, input_save=None, p
         if input_save is None:
             input_save = other_save(root, mode)
         save.write_bytes(input_save)
+    if slots:
+        expect(phase in FOLLOW_UP and len(slots) <= 2, "unexpected save inputs")
+        for index, payload in enumerate(slots):
+            with slot(directory, index).open("xb") as stream:
+                stream.write(payload)
     args = [binary, "--game-dir", game, "--headless", "--skip-movies", "--lang", "en",
             "--save-dir", directory / "save", "--capture-dir", caps, "--script", script,
             "--max-sec", "120"]
@@ -145,7 +157,7 @@ def read_one(mode, phase, root, edition, original=None, script=None):
     save = slot(directory)
     if script is None:
         script = root / (phase + ".script")
-    expected = ACTIONS[phase] if phase in ACTIONS else SCRIPTS[phase]
+    expected = {**SCRIPTS, **ACTIONS, **FOLLOW_UP}[phase]
     expect(script.stat().st_size < 65536 and sha(script.read_bytes()) == expected,
            "wrong script schedule")
     if phase == "saveload_load" and original is None:

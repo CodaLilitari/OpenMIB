@@ -244,9 +244,10 @@ def link(args):
             run([*compile_flags, *flags, "-c", src, "-o", tmp / target])
         exe = tmp / "openmib-media"
         inventory = getattr(args, "inventory", False)
-        if args.compare or inventory:
+        actions = getattr(args, "actions", False)
+        if args.compare or inventory or actions:
             run(["bash", ROOT / "tools/link_reference.sh", region, args.compare or "native", obj, chain,
-                 exe, "inventory" if inventory else "files", tmp])
+                 exe, "actions" if actions else "inventory" if inventory else "files", tmp])
         else:
             original = [f for prefix in ("hle", "gen", "runtime")
                         for f in sorted(obj.glob(prefix + "_*.o")) if f.name not in sources]
@@ -270,6 +271,8 @@ if __name__ == "__main__":
     p.add_argument("objects", type=Path, help="matching FFmpeg build-linux/obj")
     p.add_argument("output", type=Path)
     p.add_argument("--inventory", action="store_true", help="use experimental native reads in play or test typed reads with --compare")
+    p.add_argument("--actions", action="store_true",
+                   help="include typed reads and the experimental native starting pistol")
     p.add_argument("--compare", choices=["fixed-sync-shadow", "fixed-sync-native"],
                    help="build a headless test host with trace and fixed clock instead")
     try:

@@ -5,6 +5,9 @@
 #ifdef OM_INVENTORY
 extern void om_inventory_finish(const char *mode);
 #endif
+#ifdef OM_ACTIONS
+extern void om_weapon_finish(const char *mode);
+#endif
 
 static _Atomic uint64_t calls, copied, bytes, fallback, mismatches;
 extern void __real_sub_004031A0(void);
@@ -115,6 +118,9 @@ static void finish(void) {
 #endif
 #ifdef OM_INVENTORY
     om_inventory_finish(mode);
+#endif
+#ifdef OM_ACTIONS
+    om_weapon_finish(mode);
 #endif
     fprintf(stderr, "[openmib-copy] summary mode=%s calls=%" PRIu64 " copied=%" PRIu64
             " bytes=%" PRIu64 " fallback=%" PRIu64 " mismatches=%" PRIu64 "\n",

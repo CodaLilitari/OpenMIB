@@ -116,9 +116,12 @@ static void print_weapon(void *ctx, const char *name, size_t a, size_t b) {
     }
     if (strcmp(name, "Weapon")) return;
     om_weapon_settings v;
+    uint8_t encoded[54];
     if (a != out->first || b != out->end || out->at <= a || out->second < out->at ||
         out->second - out->at != 155 ||
-        om_read_weapon_settings(out->data, out->size, out->at, &v)) {
+        om_read_weapon_settings(out->data, out->size, out->at, &v) ||
+        om_write_weapon_settings(encoded, sizeof encoded, 0, &v) ||
+        memcmp(encoded, out->data + out->at, sizeof encoded)) {
         out->failed = 1;
         return;
     }

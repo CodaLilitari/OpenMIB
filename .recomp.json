@@ -73,6 +73,10 @@
       "url": "https://github.com/CodaLilitari/OpenMIB/blob/main/docs/handoff.md"
     },
     {
+      "label": "Native gameplay tests on main",
+      "url": "https://github.com/CodaLilitari/OpenMIB/blob/main/docs/weapon-use.md"
+    },
+    {
       "label": "File formats and observations",
       "url": "https://github.com/CodaLilitari/OpenMIB/blob/main/docs/file-walk.md"
     },

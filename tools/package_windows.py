@@ -19,7 +19,7 @@ SOURCE = (
     'include/openmib.h', 'include/openmib_media.h',
     'src/le.h', 'src/shot_internal.h', 'src/walk.h',
     'tools/media_host.c', 'tools/media_host.h', 'tools/guest_buffer.h',
-    'tools/trace.c', 'tools/buffer_bridge.c', 'tools/inventory_bridge.c',
+    'tools/trace.c', 'tools/buffer_bridge.c', 'tools/inventory_bridge.c', 'tools/weapon_bridge.c',
     *('src/' + name + '.c' for name in (
         'index', 'bitmap', 'stream', 'shot', 'layout', 'scene', 'script', 'prefix', 'inventory',
         'file', 'media', 'movie', 'probe')),

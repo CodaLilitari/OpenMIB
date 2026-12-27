@@ -107,6 +107,13 @@ typedef struct {
 
 const char *om_read_weapon_settings(const uint8_t *data, size_t length, size_t offset,
                                     om_weapon_settings *out);
+/* Write one settings block. A bad range leaves the whole destination untouched. */
+const char *om_write_weapon_settings(uint8_t *data, size_t length, size_t offset,
+                                     const om_weapon_settings *in);
+
+/* One weapon activation after the actor has decided to fire. Returns nonzero
+   when accepted. The caller owns timing, clearing byte_b, and visual effects. */
+int om_weapon_use(om_weapon_settings *weapon);
 
 /* Cel2D body and the fixed fields of a Frame2D. The 13-byte field may
    lack a terminator. Positions, selectors and flags are raw unsigned words.

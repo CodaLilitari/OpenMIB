@@ -64,7 +64,14 @@ INVENTORY = {
 }
 
 
-def sources(sdk, ref, obj, region):
+# Opt-in only. Match the caller and nested effects in the Linux actions link.
+ACTIONS = {
+    'it': ('0042F920', '00443A62', '00423C80', '00425870'),
+    'en': ('0042F930', '00443982', '00423C60', '00425870'),
+}
+
+
+def sources(sdk, ref, obj, region, *, actions=False):
     summary = json.loads((ref / 'work/lift_summary.json').read_bytes())
     gen = ref / 'src/recomp/gen'
     pins = EDITIONS[region]['files']
@@ -132,6 +139,9 @@ static int om_contains(const char *text, const char *key) {
                 '-DOM_' + region.upper(), '-DOM_PLAY_READS', '-DOM_FILES', '-DOM_NATIVE',
                 '-DOM_INVENTORY', '-I' + str(ROOT / 'include'), '-isystem', pcr / 'recomp32',
                 *('-DOM_' + k + '=sub_' + v for k, v in INVENTORY[region].items())]
+    if actions:
+        adapters.append('-DOM_ACTIONS')
+        yield ROOT / 'tools/weapon_bridge.c', adapters
     for name in ('tools/trace.c', 'tools/buffer_bridge.c', 'tools/inventory_bridge.c',
                  'src/stream.c', 'src/inventory.c'):
         yield ROOT / name, adapters
@@ -154,11 +164,11 @@ def windows_manifest(sdk, obj, env, log):
         obj, env, 60, log)
 
 
-def compile_player(sdk, ref, obj, player, region, env, log, progress, jobs=2):
+def compile_player(sdk, ref, obj, player, region, env, log, progress, jobs=2, *, actions=False):
     compiler = sdk / 'w64devkit/bin/gcc.exe'
     obj.mkdir()
     player.mkdir()
-    inputs = list(sources(sdk, ref, obj, region))
+    inputs = list(sources(sdk, ref, obj, region, actions=actions))
 
     def compile_one(pair):
         i, (src, flags) = pair
@@ -179,6 +189,8 @@ def compile_player(sdk, ref, obj, player, region, env, log, progress, jobs=2):
     hooks = ('hle_host_path', 'hle_gdi_surface_dc', 'hle_gdi_release_dc', 'hle_gdi_make_dib',
              'hle_dd_frame', 'sub_004031A0', 'sub_00411BA0', 'read', '_exit',
              *('sub_' + addr for addr in INVENTORY[region].values()))
+    if actions:
+        hooks += tuple('sub_' + addr for addr in ACTIONS[region])
     exe = player / 'OpenMIB-Player.exe'
     windows_manifest(sdk, obj, env, log)
     run([compiler, *objects, 'openmib.res.o', *('-L' + str(x) for x in libs),
@@ -200,7 +212,7 @@ def compile_probe(sdk, obj, player, env, log):
         obj, env, 180, log)
 
 
-def build(game, sdk, player, log, progress=print):
+def build(game, sdk, player, log, progress=print, *, actions=False):
     require(ready(sdk), 'First prepare the Windows tools.')
     region = edition(game)
     player = external(player, game, sdk)
@@ -209,5 +221,6 @@ def build(game, sdk, player, log, progress=print):
         work = Path(tmp)
         env = build_env(sdk, work)
         ref = lift(game, sdk, work, env, log, progress)
-        path = compile_player(sdk, ref, work / 'obj', player, region, env, log, progress)
+        path = compile_player(sdk, ref, work / 'obj', player, region, env, log, progress,
+                              actions=actions)
         return path

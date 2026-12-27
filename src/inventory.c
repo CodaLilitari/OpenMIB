@@ -35,3 +35,34 @@ const char *om_read_weapon_settings(const uint8_t *data, size_t length, size_t o
     *out = v;
     return NULL;
 }
+
+static void store_le32(uint8_t *p, uint32_t value) {
+    for (unsigned k = 0; k < 4; ++k) p[k] = (uint8_t)(value >> (8u*k));
+}
+
+const char *om_write_weapon_settings(uint8_t *data, size_t length, size_t offset,
+                                     const om_weapon_settings *in) {
+    uint8_t bytes[54];
+    if (!data || !in || length > OM_MAX_FILE || offset > length || length - offset < sizeof bytes)
+        return "invalid weapon settings window";
+    store_le32(bytes, in->ammo);
+    store_le32(bytes + 4, in->maximum);
+    store_le32(bytes + 8, in->kickback_bits);
+    bytes[12] = in->byte_a;
+    bytes[13] = in->byte_b;
+    store_le32(bytes + 14, in->variation);
+    store_le32(bytes + 18, in->field18);
+    memcpy(bytes + 22, in->effect, sizeof in->effect);
+    memcpy(data + offset, bytes, sizeof bytes);
+    return NULL;
+}
+
+int om_weapon_use(om_weapon_settings *weapon) {
+    if (!weapon) return 0;
+    /* Empty and unlimited is a distinct early success in the PC routine.
+       Only the nonempty path marks the weapon active. No pickup clamping. */
+    if (!weapon->ammo) return weapon->byte_a != 0;
+    if (!weapon->byte_a) --weapon->ammo;
+    weapon->byte_b = 1;
+    return 1;
+}

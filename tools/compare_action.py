@@ -58,6 +58,7 @@ def reference(game, probe, ed):
 
 def check_ammo(weapons, actual, fired):
     expected = [list(w) for w in weapons]
+    expect(0 <= fired <= expected[0][0], 'impossible shot count')
     expected[0][0] -= int(fired)
     expect(actual == expected, 'unexpected change in saved weapon settings')
     return actual[0][0]
@@ -85,9 +86,9 @@ def assignments(log, rows):
     return counts
 
 
-def check_log(log, fire, indexes):
+def check_log(log, fire, indexes, *, held=False):
     keys = re.findall(r'^\[script\] \+\d+\.\d+s keydown (\w+)', log, re.M)
-    expect(keys == ['HOME', 'ALT'] + (['UP'] if fire else []) + ['F10', 'ENTER'],
+    expect(keys == ['HOME', 'ALT'] + ['UP'] * (2 if held else int(fire)) + ['F10', 'ENTER'],
            'incorrect action sequence')
     io = re.findall(r'^\[io\] (READ|WRITE)\s+"([^"]+\.mib)"', log, re.M | re.I)
     events = [(op, name.upper()) for op,name in io]
@@ -175,8 +176,8 @@ def run(game, probe, root, hosts=None, load_script=None):
     return result
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(compare_run=run, description=__doc__):
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument('--game-dir', type=Path, required=True)
     parser.add_argument('--probe', type=Path, required=True)
     parser.add_argument('--out', type=Path, required=True)
@@ -196,7 +197,7 @@ def main():
             parser.error('supply --shadow-bin, --native-bin and --load-script for a new run')
         hosts = {mode: getattr(args, mode+'_bin').resolve(strict=True) for mode in replay.MODES}
         load = args.load_script.read_bytes()
-    result = run(game, args.probe.resolve(strict=True), root, hosts, load)
+    result = compare_run(game, args.probe.resolve(strict=True), root, hosts, load)
     print(json.dumps(result, indent=2))
 
 

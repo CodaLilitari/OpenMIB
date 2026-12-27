@@ -316,13 +316,15 @@ def install(home, sdk, opts, progress, previous=None):
         disc_setup.verify_install(game, ed, progress)
         with (base / 'build.log').open('w', encoding='utf8') as log:
             try:
-                build_windows.build(game, sdk, base / 'player', log, progress)
+                if opts.actions:
+                    progress('Including the experimental native pistol action')
+                build_windows.build(game, sdk, base / 'player', log, progress, actions=opts.actions)
             except Exception:
                 log.flush()
                 print((base / 'build.log').read_text(encoding='utf8', errors='replace')[-3000:], flush=True)
                 raise
         info = {'version': 1, 'recipe': VERSION, 'edition': ed, 'player': player_files(base / 'player'),
-                'packs': {}, 'launcher': updates.CURRENT}
+                'packs': {}, 'launcher': updates.CURRENT, 'actions': opts.actions}
         check_player(base, info)
         progress('Indexing custom artwork slots')
         catalog = texture_catalog.catalog(game, base/'player'/PROBE)
@@ -349,6 +351,8 @@ def install(home, sdk, opts, progress, previous=None):
 
 
 def operate(opts, progress):
+    require(not opts.actions or opts.action in ('install', 'rebuild'),
+            'Choose --actions when building the player with install or rebuild.')
     home = external(opts.home)
     with exclusive(home):
         if opts.action == 'install':
@@ -399,6 +403,8 @@ def arguments():
     parser.add_argument('--movies', action='store_true')
     parser.add_argument('--scale', choices=[1, 2], type=int, default=2)
     parser.add_argument('--fullscreen', action='store_true')
+    parser.add_argument('--actions', action='store_true',
+                        help='install or rebuild with the experimental native pistol action')
     return parser
 
 

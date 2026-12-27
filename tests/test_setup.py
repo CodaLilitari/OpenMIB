@@ -264,6 +264,20 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(sorted(win.INVENTORY), sorted(disc.RECIPES))
         self.assertEqual(set(win.INVENTORY['it']), {'Item', 'Weapon', 'Sprite2D'})
 
+    def test_native_action_requires_a_build(self):
+        parser = setup.arguments()
+        for stage in ('install', 'rebuild'):
+            self.assertFalse(parser.parse_args([stage]).actions)
+            self.assertTrue(parser.parse_args([stage, '--actions']).actions)
+        for stage in ('play', 'pack', 'restore', 'verify'):
+            opts = parser.parse_args([stage, '--actions', '--home', str(self.root)])
+            with self.assertRaisesRegex(ValueError, 'when building'):
+                setup.operate(opts, self.fail)
+        self.assertEqual(set(win.ACTIONS), {'en', 'it'})
+        for hooks in win.ACTIONS.values():
+            self.assertEqual(len(set(hooks)), 4)
+            self.assertIn('00425870', hooks)
+
     def test_only_tool_sources_are_packaged(self):
         output = self.root / 'source.zip'
         dist.payload(output)
@@ -276,6 +290,7 @@ class LauncherTests(unittest.TestCase):
             self.assertEqual({f for f in files if f.endswith('.json')},
                              {'data/editions.json','data/setup.json','data/release.json'})
             self.assertIn('Setup.pyw', files)
+            self.assertIn('tools/weapon_bridge.c', files)
             self.assertTrue(all(x['url'].startswith('https://') and len(x['sha256']) == 64
                                 and x['size'] > 0 for x in kit.PACKAGES.values()))
         self.assertIsNone(kit.selected('reference', 'docs/capture.png'))

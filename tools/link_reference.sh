@@ -2,9 +2,19 @@
 # Link an optional Linux x86-64 experiment from an existing reference build.
 set -euo pipefail
 media=
-if [[ $# == 7 && ( $6 == files || $6 == inventory ) ]]; then
+if [[ $# == 7 && ( $6 == files || $6 == inventory || $6 == actions ) ]]; then
     media=$(realpath -e "$7")
     set -- "$1" "$2" "$3" "$4" "$5" "$6"
+fi
+check_use=
+if [[ $# == 6 && $6 == check-use && $2 == shadow ]]; then
+    check_use=1
+    set -- "$1" "$2" "$3" "$4" "$5" inventory
+fi
+actions=
+if [[ $# == 6 && $6 == actions ]]; then
+    actions=1
+    set -- "$1" "$2" "$3" "$4" "$5" inventory
 fi
 inventory=
 if [[ $# == 6 && $6 == inventory ]]; then
@@ -16,7 +26,7 @@ if [[ $# == 6 && $6 == inventory ]]; then
     set -- "$1" "$2" "$3" "$4" "$5" files
 fi
 if [[ $# != 5 && ( $# != 6 || ( $6 != ranges && $6 != prefixes && $6 != files ) ) ]]; then
-    echo "Usage: bash link_reference.sh {it|en} {observe|shadow|native|fixed-shadow|fixed-native|fixed-mix-shadow|fixed-mix-native|fixed-sync-shadow|fixed-sync-native} OBJ PCRECOMP OUTPUT [ranges|prefixes|files|inventory]" >&2
+    echo "Usage: bash link_reference.sh {it|en} {observe|shadow|native|fixed-shadow|fixed-native|fixed-mix-shadow|fixed-mix-native|fixed-sync-shadow|fixed-sync-native} OBJ PCRECOMP OUTPUT [ranges|prefixes|files|inventory|actions|check-use]" >&2
     exit 2
 fi
 root=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -34,6 +44,9 @@ if [[ $out == "$root"/* || -e $5 || -L $5 || ! -d $(dirname "$out") ]]; then
     exit 2
 fi
 extra=()
+if [[ -n $check_use ]]; then
+    extra+=(-Wl,--wrap=main "$root/tests/linked_weapon.c")
+fi
 play=
 if [[ -n $inventory && -n $media && $mode == native ]]; then
     play=1
@@ -43,6 +56,13 @@ else
 fi
 if [[ -n $inventory ]]; then
     extra+=(-DOM_INVENTORY "$root/tools/inventory_bridge.c" "$root/src/inventory.c")
+fi
+if [[ -n $actions ]]; then
+    extra+=(-DOM_ACTIONS "$root/tools/weapon_bridge.c" -Wl,--wrap=sub_00425870)
+    case $1 in
+        it) extra+=(-Wl,--wrap=sub_0042F920 -Wl,--wrap=sub_00443A62 -Wl,--wrap=sub_00423C80) ;;
+        en) extra+=(-Wl,--wrap=sub_0042F930 -Wl,--wrap=sub_00443982 -Wl,--wrap=sub_00423C60) ;;
+    esac
 fi
 # Only the DirectSound object may read the test counter. The screen pacing
 # loop must keep using real elapsed time or it can wait forever.

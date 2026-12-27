@@ -4,7 +4,7 @@ The first New York weapon starts with **20 rounds out of 99**. Several that foll
 
 ## A bounded native read
 
-`openmib-probe --walk FILE` visits each weapon's two Item intervals. The first ends at the start of a 54-byte record. The other starts 155 bytes later, after those settings, two sound records and a one-byte tag. The probe checks both items against the enclosing weapon interval. The C11 reader accepts unaligned inputs, preserves the bit patterns and leaves its output unchanged on a short read.
+`openmib-probe --walk FILE` visits each weapon's two Item intervals. The first ends at the start of a 54-byte record. The other starts 155 bytes later, after those settings, two sound records and a one-byte tag. The probe checks both items against the enclosing weapon interval. The C11 reader accepts unaligned inputs, preserves the bit patterns and leaves its output unchanged on a short read. The writer mirrors that contract and rejects a short destination before changing it. The probe re-encodes and compares each of the 54 bytes on every walk.
 
 The JSON `weapons` entries are arrays. Their first three numbers are the weapon start, settings start and exclusive weapon end. The remaining entries follow the table. The final entry is a 64-bit FNV-1a fingerprint over all 32 bytes, including padding. It is a comparison aid within the pinned files. File identity still uses SHA-256.
 
@@ -14,12 +14,12 @@ The JSON `weapons` entries are arrays. Their first three numbers are the weapon 
 | 4 | 4 | Maximum | 5004 |
 | 8 | 4 | Kickback, raw IEEE-754 bits | 5008 |
 | 12 | 1 | Matches unlimited ammunition | Temporary |
-| 13 | 1 | Unknown | Same temporary |
+| 13 | 1 | Set to 1 by a nonempty [activation](weapon-use.md) | Same temporary |
 | 14 | 4 | Attack variation | 5020 |
 | 18 | 4 | Unknown | 5028 |
 | 22 | 32 | Effect filename fingerprint | 5040 |
 
-The optional Linux `files` build checks the consumer of each transfer through `0x00411BA0`. The first Item must share its receiver, stream and starting position with the weapon. The observer checks each width, destination and pair of cursor positions, reads the result immediately and checks the direct destinations again at reader return. The two one-byte values share a temporary. At return the words at 5012 and 5016 agreed with them. That does not establish how the intervening instructions used the temporary. The second byte was zero in every tested load.
+The optional Linux `files` build checks the consumer of each transfer through `0x00411BA0`. The first Item must share its receiver, stream and starting position with the weapon. The observer checks each width, destination and pair of cursor positions, reads the result immediately and checks the direct destinations again at reader return. The two one-byte values share a temporary. At return the words at 5012 and 5016 agreed with them. That does not establish how the intervening instructions used the temporary. The second byte was zero in every tested load. The [activation comparisons](weapon-use.md) later observed it set to one during firing and back at zero in the measured saves. Its exact lifetime remains open.
 
 ## Predicting the values from local sources
 

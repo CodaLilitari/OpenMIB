@@ -154,6 +154,11 @@ int __wrap_clock_gettime(clockid_t id, struct timespec *result) {
     return 0;
 }
 
+/* The action observer samples the game clock without advancing it. */
+uint64_t om_clock_ticks(void) {
+    return ticks;
+}
+
 int om_clock_finish(void) {
     if (!pthread_equal(main_thread, pthread_self()) || !samples || !ticks) return 0;
 #ifdef OM_TEST_MIX
