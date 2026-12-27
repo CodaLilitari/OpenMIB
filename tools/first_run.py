@@ -277,7 +277,9 @@ def update_packs(previous, base, info, opts, progress):
         elif key in ('custom', 'restored'):
             progress(f'Checking and carrying forward {key}')
             row = record['packs'][key]
-            source = pack_path(old, record, key)
+            # verify_bank yields resolved paths. Normalize the parent the same way
+            # before deriving relative names (notably Windows 8.3 temp paths).
+            source = pack_path(old, record, key).resolve(strict=True)
             # Copy only members bound to the original files and named in the approved manifest.
             dest = base / 'packs' / row['id']
             dest.mkdir(parents=True)

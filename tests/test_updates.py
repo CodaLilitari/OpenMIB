@@ -146,7 +146,7 @@ class ReleaseTests(unittest.TestCase):
             return data
         with patch.object(updates, 'fetch', side_effect=request):
             exe = updates.install(self.home,offer)
-            self.assertEqual(exe, self.home/'updates'/TAG/'OpenMIB.exe')
+            self.assertEqual(exe, self.home.resolve()/'updates'/TAG/'OpenMIB.exe')
             self.assertEqual(exe.read_bytes(), example())
             self.assertEqual(updates.install(self.home,offer), exe)
             exe.write_bytes(b'different local file')
@@ -209,7 +209,7 @@ class WindowTests(unittest.TestCase):
             self.assertFalse(updates.settings(self.home)[0])
             self.panel.install_button.invoke()
             self.finish()
-            install.assert_called_once_with(self.home,self.offer)
+            install.assert_called_once_with(self.home.resolve(),self.offer)
             self.assertEqual(launch.call_args.args[0],[target])
             self.assertFalse(updates.settings(self.home)[0])
 
@@ -308,7 +308,9 @@ class ListeningTests(unittest.TestCase):
         state = dict(edition='en',packs={})
         opts = Namespace(sound='restored', textures='original')
         with patch.object(first_run, 'build_pack') as build:
-            first_run.update_packs((self.home,self.info),new,state,opts,print)
+            # Exercise the same directory under two names on every filesystem.
+            alias = self.home/'packs'/'..'
+            first_run.update_packs((alias,self.info),new,state,opts,print)
             build.assert_called_once_with(new,state,'studio',None,print)
         kept = first_run.pack_path(new,state,'restored')
         self.assertFalse((kept/'extra.bin').exists())
