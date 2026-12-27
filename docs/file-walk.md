@@ -88,3 +88,38 @@ Length and return positions alone leave nine candidates for each of four weapon 
 For new `files` builds the observer also takes a 64-bit FNV-1a fingerprint of bytes [128, 256) of each weapon or item already in the first read buffer. There are no extra reads, no calls to open paths and no filenames in that trace field. All 15 fingerprints are distinct within each retail edition. The verifier starts from the SHA-256 pinned files, then requires matching type, size, ordered returns and fingerprint. It rejects a missing member, a collision among candidates or a changed sequence.
 
 On the first route the six matches in order were `CRICKET.BIN`, `D4ATOM.BIN`, `TRIBAREL.BIN`, `BIGBLAST.BIN`, `CONGUN.BIN` and `AMULET.BIN`. The second route has no inventory reads. Use `--require-inventory` to require this additional measurement. The names denote matches within the pinned set. The fingerprint alone cannot authenticate an arbitrary file.
+
+## What reached the icon objects
+
+The [native reader](../src/prefix.c) decodes the 37-byte body after tag 45. `om_read_icon` takes the offset of the body. It copies the fixed 13-byte name without assuming a terminating zero. The `icons` array in `openmib-probe --walk` contains the body offset, a 64-bit FNV-1a fingerprint of those 13 bytes and five little-endian words in the order below. It reports the raw 32-bit patterns even for signed coordinates.
+
+| Field | Body offset | Width in bytes | Destination relative to receiver |
+| --- | ---: | ---: | ---: |
+| Unresolved | 0 | 4 | No call seen here |
+| Fixed name | 4 | 13 | 28 |
+| Width | 17 | 4 | 44 |
+| Height | 21 | 4 | 48 |
+| Flag | 25 | 4 | 52 |
+| X | 29 | 4 | 56 |
+| Y | 33 | 4 | 60 |
+
+The first four bytes were zero in every measured record. The [observer](../tools/trace.c) records the six transfers through `0x00411BA0` while `Sprite2D` is active. It checks the destination address relative to the original receiver, width, order and cursor before and after each call. It samples the destination after the transfer and checks that the same values are present when the reader returns. It reports the name fingerprint and five words to the verifier, leaving the artwork untouched. This measures assignment during loading. Later selection and rendering remain open.
+
+The [checker](../tools/file_trace.py) unpacks the same offsets independently from local inputs and verifies each boundary against the file and scene ranges. It then pairs each assignment with the corresponding reader return in stream order. Use `--require-icons` with the current `files` build. This also requires the inventory fingerprints and the earlier range checks. Older traces can still be checked at their original level of detail.
+
+| Source or phase | Icon records | Scope |
+| --- | ---: | --- |
+| Retail files | 214 | Each edition. 166 in levels, 18 in players, 20 in weapons and 10 in items |
+| Demo files | 22 | Static reads only, 16 in the level, four in players and two in a weapon |
+| Route 1 | 120 | 40 file-level and 80 inside scenes |
+| Route 2 | 108 | 10 file-level and 98 inside scenes |
+| Travel to the Arctic save | 62 | Eight file-level and 54 inside scenes |
+| Arctic reload | 30 | Four in the player and 26 inside scenes |
+
+Each retail edition and copy mode matched **320 assignments across the four phases**, including repeated records. The two main routes account for 228. The save route has a separate seven-header sequence, 495 file-level returns and 27 scene returns. Both builds also repeated the 30 reload assignments on each same-input control. In a negative test, changing the first width in both Italian save-route logs from 62 to 63 kept the two streams identical. The comparison against the files rejected record 1.
+
+### Why the save has two more icons
+
+The compiled Arctic level has 28 icons. The first two match `AGENTJNY.BIN` and the two `PISTOL.BIN` records. The route opens `AGENTK.BIN` before saving. In the save the first four match that file and, in order, the two `NEURAL.BIN` and two `GUN01.BIN` records. All 26 scene bodies still match the compiled level byte for byte in the original order. These comparisons use all 37 bytes per record.
+
+Four players carry the same equipment. To distinguish them the [reload check](../tools/save_evidence.py) compares the saved player's own animation block with all five standalone players. Only K matches all **6,031 bytes across 41 records** in each edition. This comparison excludes the inventory animations. It does not establish equality of the rest of the player state or apply to arbitrary saves.

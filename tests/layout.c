@@ -79,7 +79,32 @@ static int check_file(void) {
     return 0;
 }
 
+static int check_icon(void) {
+    uint8_t data[38] = {0};
+    om_icon got;
+    unsigned char original[sizeof got];
+    memset(&got, 0xbc, sizeof got);
+    memcpy(original, &got, sizeof got);
+    CHECK(om_read_icon(NULL, sizeof data, 1, &got));
+    CHECK(om_read_icon(data, sizeof data, 1, NULL));
+    CHECK(om_read_icon(data, sizeof data, SIZE_MAX, &got));
+    CHECK(om_read_icon(data, SIZE_MAX, 1, &got));
+    for (size_t end = 0; end < sizeof data; ++end) {
+        CHECK(om_read_icon(data, end, 1, &got));
+        CHECK(!memcmp(original, &got, sizeof got));
+    }
+    memcpy(data + 5, "ABCDEFGHIJKLM", 13);
+    data[18] = 8; data[19] = 1; data[22] = 22; data[26] = 1;
+    data[33] = 0x80; data[34] = 78;
+    CHECK(!om_read_icon(data, sizeof data, 1, &got));
+    CHECK(!memcmp(got.name, data + 5, 13));
+    CHECK(got.width == 264 && got.height == 22 && got.flag == 1);
+    CHECK(got.x == UINT32_C(0x80000000) && got.y == 78);
+    return 0;
+}
+
 int main(void) {
+    CHECK(!check_icon());
     CHECK(!check_file());
     CHECK(!check_prefix());
     /* A deliberately unaligned ID, one message and an empty exit. One

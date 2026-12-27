@@ -42,6 +42,28 @@ static void print_range(void *ctx, const char *name, size_t start, size_t end) {
     *comma = 1;
 }
 
+typedef struct {
+    const uint8_t *data;
+    size_t size;
+    int comma, failed;
+} icon_output;
+
+static void print_icon(void *ctx, const char *name, size_t a, size_t b) {
+    if (strcmp(name, "Sprite2D")) return;
+    icon_output *out = ctx;
+    om_icon v;
+    if (b-a != 37 || om_read_icon(out->data, out->size, a, &v)) {
+        out->failed = 1;
+        return;
+    }
+    uint64_t key = UINT64_C(14695981039346656037);
+    for (size_t i = 0; i < sizeof v.name; ++i)
+        key = (key ^ v.name[i]) * UINT64_C(1099511628211);
+    printf("%s[%zu,\"%016" PRIx64 "\",%" PRIu32 ",%" PRIu32 ",%" PRIu32 ",%" PRIu32 ",%" PRIu32 "]",
+           out->comma ? "," : "", a, key, v.width, v.height, v.flag, v.x, v.y);
+    out->comma = 1;
+}
+
 static const char *walk_file(const uint8_t *p, size_t n) {
     om_file_layout r;
     const char *err = om_walk_file(p, n, &r, NULL, NULL);
@@ -64,6 +86,18 @@ static const char *walk_file(const uint8_t *p, size_t n) {
     int comma = 0;
     err = om_walk_file(p, n, &r, print_range, &comma);
     if (err) return err;
+    /* Stream file and scene icon values in order. No asset names or
+       arbitrary strings are copied to JSON. The file already passed. */
+    printf("],\"icons\":[");
+    icon_output out = {p, n, 0, 0};
+    err = om_walk_file(p, n, &r, print_icon, &out);
+    if (err) return err;
+    for (size_t i = 0; i < r.index.scene_count; ++i) {
+        om_scene_prefix area;
+        err = om_walk_scene_prefix(p, n, r.index.scenes[i].offset + 5, n, &area, print_icon, &out);
+        if (err) return err;
+    }
+    if (out.failed) return "inconsistent icon range";
     puts("]}");
     return NULL;
 }

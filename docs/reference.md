@@ -44,6 +44,8 @@ For the [file walk](file-walk.md), append `files` as the sixth argument and use 
 
 Use `--require-inventory` in place of `--require-files` to reject older traces lacking the inventory fingerprints. With `files` selected, the observer measures the first 128 payload bytes of weapon and item reads on route 1. The [inventory comparison](file-walk.md#which-inventory-files-did-the-reference-read) requires the complete sequence.
 
+Use `--require-icons` for the current `files` observer. This includes the inventory check and verifies the [assigned name fingerprint, dimensions, flag and coordinates](file-walk.md#what-reached-the-icon-objects) at each `Sprite2D` return. The observer runs the original reader. The optional native substitution remains confined to the buffered copy.
+
 To compare the two buffered-copy modes with fixed input and audio scheduling, see [the replay procedure](replay-audio.md). That experiment uses the same `files` argument and a separate build directory.
 
 | New York example | File position, both retail editions |

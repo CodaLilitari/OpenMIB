@@ -5,6 +5,7 @@ import re
 import cross_load
 import file_evidence
 import file_trace
+import player_evidence
 import prefix_evidence
 import scene_evidence
 import verify
@@ -36,6 +37,7 @@ def inspect(probe, data):
     idx = row["index"]
     expect((idx["kind"], idx["version"]) == ("Save Game", "1.00"), "expected a 1.00 save")
     file_evidence.check(data, idx, row)
+    file_trace.check_icons(data, row)
     (start, end), = parts(row, "SoundMgr")
     return row, {"bytes": len(data), "sha256": verify.digest(data), "level": idx["level"],
                  "shot": idx["start"], "sound_manager": [start, end],
@@ -53,6 +55,41 @@ def differences(a, b):
             "only_sound_manager_differs": not same and outside and bool(changed)}
 
 
+def icon_bodies(data, row):
+    """Local slices in stream order. Never include payloads in the report."""
+    return [data[pos:pos+37] for pos, *_ in row["icons"]]
+
+
+def arctic_reference(files, pins, probe):
+    """Compare the fixed route's selected player and its two equipment records independently."""
+    blocks, icons = {}, {}
+    for name in ("agentj", "agentjny", "agentk", "agentl", "agentx",
+                 "pistol", "neural", "gun01", "arctic"):
+        path = f"data/{name}." + ("mib" if name == "arctic" else "bin")
+        data = files[path].read_bytes()
+        expect(verify.digest(data) == pins[path], "wrong player, equipment or level file")
+        row = verify.inspect_file(probe, path, data, verify.inspect_payload(probe, path, data))
+        icons[name] = icon_bodies(data, row)
+        if name.startswith("agent"):
+            blocks[name] = player_evidence.read(data, row)["block"]
+    expect(len(icons["pistol"]) == len(icons["neural"]) == len(icons["gun01"]) == 2 and
+           icons["arctic"][:2] == icons["agentjny"] == icons["pistol"] and
+           icons["agentk"] == icons["neural"] + icons["gun01"] and
+           len(icons["arctic"]) == 28, "unexpected Arctic starting or selected equipment")
+    return blocks, icons["agentk"], icons["arctic"][2:]
+
+
+def compare_player(player, equipment, scene_icons, reference):
+    """Only the animation block distinguishes K here. Other players share these icons."""
+    blocks, expected, original = reference
+    matches = [name for name, block in blocks.items() if block == player["block"]]
+    expect(matches == ["agentk"], "saved player animation block is missing or ambiguous")
+    expect(equipment == expected and scene_icons == original, "saved player or scene icons differ")
+    return {"match": matches[0], "animations": len(player["animations"]),
+            "animation_bytes": len(player["block"]), "equipment_icons": len(equipment),
+            "scene_icons": len(scene_icons)}
+
+
 def startup(game, probe, edition):
     pins = json.loads(verify.MANIFEST.read_text(encoding="utf-8"))[edition]["files"]
     files = verify.read_tree(game)
@@ -65,7 +102,7 @@ def startup(game, probe, edition):
         if idx["kind"] == "Shot":
             shots.update(verify.inspect_shots(probe, name, data, idx))
             calls.append(("shot", idx["id"], idx["offset"]))
-    return indexes, shots, calls
+    return indexes, shots, calls, arctic_reference(files, pins, probe)
 
 
 def load_ranges(log, indexes, row):
@@ -86,7 +123,7 @@ def load_ranges(log, indexes, row):
 
 def check_load(probe, data, log, edition, mode, prepared):
     copies = cross_load.check_log(log, mode, edition)
-    indexes, shots, calls = prepared
+    indexes, shots, calls, reference = prepared
     row, summary = inspect(probe, data)
     idx = row["index"]
     expect((idx["level"], idx["start"]) == ("ARCTIC", 1211), "unexpected smoke save location")
@@ -94,6 +131,13 @@ def check_load(probe, data, log, edition, mode, prepared):
     saved = verify.inspect_shots(probe, "save", data, idx)
     scenes = scene_evidence.check(data, idx, saved, verify.inspect_payload(probe, "save", data, "--scenes"))
     prefix_evidence.check(data, scenes, verify.inspect_payload(probe, "save", data, "--prefixes"))
+    file_trace.check_icons(data, row, scenes)
+    icons = icon_bodies(data, row)
+    count = len(parts(row, "Sprite2D", row["tables"]["player"], row["tables"]["globals"]))
+    file_report["saved_player"] = compare_player(player_evidence.read(data, row), icons[:count],
+                                                 icons[count:], reference)
+    if file_trace.ICON in log:
+        file_report["icon_assignments"] = file_trace.icon_fields(log, [row], True)
     result = verify.compare_readers(log, {"save": verify.events(idx)}, ["save"], calls,
                                     {"": shots, "save": saved}, True, True,
                                     {"save": scenes}, True, True, load_line=full)

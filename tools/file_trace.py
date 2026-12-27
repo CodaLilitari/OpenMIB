@@ -1,5 +1,6 @@
-"""Compare the ordered file-level cursor observations on the two smoke routes."""
+"""Compare the ordered file-level cursor observations on the smoke and save routes."""
 import re
+import struct
 
 from file_evidence import FRAMING
 from shot_evidence import expect
@@ -9,6 +10,7 @@ from shot_evidence import expect
 # against every candidate, never assign an arbitrary basename to a load.
 STARTUP = ("mib.bin", "data/9000.bin", "data/9800.bin", "data/9805.bin", "data/newyork.mib")
 ROUTES = {
+    ("newyork", "arctic"): ("data/arctic.mib", "data/agentk.bin"),
     ("newyork", "hq", "arctic", "amazon"): (
         ("Weapon", 10030), ("Weapon", 10030), ("Weapon", 10030), ("Weapon", 10030),
         ("Weapon", 10128), "data/hq.mib", "data/agentk.bin", "data/arctic.mib",
@@ -25,10 +27,46 @@ INVENTORY = ["data/" + stem + ".bin" for stem in
 def inventory_key(data):
     """FNV-1a on a fixed slice. Only a discriminator within the SHA-256 pinned set."""
     expect(len(data) >= 256, "short inventory payload")
+    return fingerprint(data[128:256])
+
+
+def fingerprint(data):
     key = 14695981039346656037
-    for value in data[128:256]:
+    for value in data:
         key = ((key ^ value) * 1099511628211) & 0xffffffffffffffff
     return f"{key:016x}"
+
+
+ICON = "[openmib-icon]"
+
+
+def check_icons(data, row, scenes=None):
+    """Independently unpack the measured fields and check against the regular range visitors."""
+    icons = row["icons"]
+    for pos, name, *fields in icons:
+        expect(0 < pos <= len(data)-37 and data[pos-1] == 45 and
+               name == fingerprint(data[pos+4:pos+17]) and
+               fields == list(struct.unpack_from("<5I", data, pos+17)), "incorrect icon payload")
+    bounds = [r[1:] for r in row["ranges"] if r[0] == "Sprite2D"]
+    if scenes is None and row["index"].get("scenes"):
+        icons = [v for v in icons if v[0] < row["index"]["scenes"][0]["offset"]]
+    if scenes is not None:
+        bounds.extend(r[1:] for s in scenes.values() for r in s["prefix"]["ranges"] if r[0] == "Sprite2D")
+    expect([[v[0], v[0]+37] for v in icons] == bounds, "icon range order differs")
+
+
+def icon_fields(log, walks, required):
+    if ICON not in log and not required:
+        return None
+    lines = [s for s in log.splitlines() if s.startswith(ICON) or
+             (s.startswith((PREFIX, "[openmib] prefix-range ")) and " kind=Sprite2D " in s)]
+    expected = [record for walk in walks for record in walk["icons"]]
+    expect(expected and len(lines) == len(expected)*2, "missing or extra icon comparisons")
+    for i, (pos, key, width, height, field, x, y) in enumerate(expected):
+        header = f"{ICON} start={pos} name={key} w={width} h={height} field={field} x={x} y={y}"
+        expect(lines[2*i] == header and lines[2*i+1].endswith(f" kind=Sprite2D start={pos} end={pos+37}"),
+               f"icon assignment {i+1} differs")
+    return len(expected)
 
 
 def parse(log):
@@ -63,11 +101,17 @@ def expected(row, first_level):
             (part[0] != "Game" or first_level)]
 
 
-def verify(log, route, files):
+def verify(log, route, files, require_icons=False):
     expect(tuple(route) in ROUTES, "unknown file trace route")
-    report = verify_groups(parse(log), STARTUP + ROUTES[tuple(route)], files)
+    plan = STARTUP + ROUTES[tuple(route)]
+    report = verify_groups(parse(log), plan, files)
     if "identified_inventory" in report:
         expect(report["identified_inventory"] == INVENTORY, "inventory file order differs")
+    if require_icons or ICON in log:
+        names = iter(report.get("identified_inventory", ()))
+        order = [key if isinstance(key, str) else next(names, None) for key in plan]
+        expect(all(key in files for key in order), "missing inventory identity for icon comparison")
+        report["icon_assignments"] = icon_fields(log, [files[key] for key in order], True)
     return report
 
 

@@ -42,9 +42,9 @@ static _Thread_local unsigned next_fill;
 /* Only for the 15 pinned inventory candidates. A short non-cryptographic
    fingerprint of the first 128 payload bytes separates even the two
    files sharing an internal name. Never print file paths or data. */
-static uint64_t inventory_key(const uint8_t *payload) {
+static uint64_t fingerprint(const uint8_t *payload, size_t n) {
     uint64_t key = UINT64_C(14695981039346656037);
-    for (unsigned j = 0; j < 128; ++j)
+    for (size_t j = 0; j < n; ++j)
         key = (key ^ payload[j]) * UINT64_C(1099511628211);
     return key;
 }
@@ -74,7 +74,7 @@ ssize_t __wrap_read(int fd, void *dest, size_t count) {
                     continue;
                 }
                 fprintf(stderr, "[openmib-files] header kind=%s size=%jd key=%016" PRIx64 "\n",
-                        types[i], (intmax_t)st.st_size, inventory_key((const uint8_t *)dest + 128));
+                        types[i], (intmax_t)st.st_size, fingerprint((const uint8_t *)dest + 128, 128));
             } else {
                 fprintf(stderr, "[openmib-files] header kind=%s size=%jd\n",
                         i ? types[i] : "Manager", (intmax_t)st.st_size);
@@ -117,6 +117,62 @@ static void check(int ok, const char *message) {
     if (!ok) fprintf(stderr, "[openmib] invalid %s\n", message);
 }
 
+#ifdef OM_FILES
+/* Verify the actual destination of each observed Sprite2D transfer. The
+   four leading bytes have no matching call at this site. Keep them out
+   of the assignment claim. All reads still go through the reference. */
+typedef struct {
+    uint32_t owner, stream;
+    int64_t start;
+    unsigned stage;
+    int bad;
+    uint8_t name[13];
+    uint32_t fields[5];
+} icon_observation;
+static _Thread_local icon_observation *icon;
+
+extern void __real_sub_00411BA0(void);
+static void icon_field(icon_observation *i) {
+    uint32_t dest = word(g_esp + 4), bytes = word(g_esp + 8);
+    unsigned slot = i->stage;
+    uint32_t target = slot ? 44u + 4u*(slot - 1u) : 28u;
+    int64_t position = i->start + (slot ? 17 + 4*((int64_t)slot - 1) : 4);
+    if (slot >= 6 || i->owner > UINT32_MAX-64 || !i->owner || target + i->owner != dest ||
+        bytes != (slot ? 4u : 13u) || i->start < 0 || id_offset(i->stream) != position) i->bad = 1;
+    __real_sub_00411BA0();
+    int saved = errno;
+    if (id_offset(i->stream) != position + bytes) i->bad = 1;
+    if (!i->bad) {
+        if (!slot) memcpy(i->name, guest(dest), 13);
+        else i->fields[slot-1] = word(dest);
+        ++i->stage;
+    }
+    errno = saved;
+}
+
+static void observed_part(const char *kind, void (*reader)(void), uint32_t stream, int64_t start) {
+    if (strcmp(kind, "Sprite2D")) { reader(); return; }
+    icon_observation record = { .owner = g_ecx, .stream = stream, .start = start };
+    icon_observation *parent = icon;
+    icon = &record;
+    reader();
+    int saved = errno;
+    icon = parent;
+    /* The copy was observed. Check that it survived until return too. */
+    if (parent || record.bad || record.stage != 6 || id_offset(stream) != start + 37 ||
+        memcmp(record.name, guest(record.owner + 28), 13) ||
+        memcmp(record.fields, guest(record.owner + 44), 20)) {
+        fprintf(stderr, "[openmib-icon] invalid field sequence\n");
+    } else {
+        const uint32_t *v = record.fields;
+        fprintf(stderr, "[openmib-icon] start=%" PRId64 " name=%016" PRIx64
+                " w=%" PRIu32 " h=%" PRIu32 " field=%" PRIu32 " x=%" PRIu32 " y=%" PRIu32 "\n",
+                start, fingerprint(record.name, 13), v[0], v[1], v[2], v[3], v[4]);
+    }
+    errno = saved;
+}
+#endif
+
 #ifdef OM_RANGES
 /* Observe the cursor on both sides of each reader, including those nested
    inside a brain after the marker. Emit children before their containers. */
@@ -127,7 +183,7 @@ static void range(const char *name, enum scope scope, void (*read_part)(void)) {
     if (!r) {
         uint32_t stream = word(g_esp + 4);
         int64_t start = id_offset(stream);
-        read_part();
+        observed_part(name, read_part, stream, start);
         int saved = errno;
         fprintf(stderr, "[openmib-files] kind=%s start=%" PRId64 " end=%" PRId64 "\n",
                 name, start, id_offset(stream));
@@ -143,7 +199,11 @@ static void range(const char *name, enum scope scope, void (*read_part)(void)) {
         return;
     }
     int64_t start = id_offset(r->stream);
+#ifdef OM_FILES
+    observed_part(name, read_part, r->stream, start);
+#else
     read_part();
+#endif
     int saved = errno;
     int64_t end = id_offset(r->stream);
     fprintf(stderr, "[openmib] %srange id=%" PRIu32 " kind=%s start=%" PRId64 " end=%" PRId64 "\n",
@@ -229,6 +289,9 @@ void __wrap_sub_004114E0(void) {
    length lists between the prefix and the camera. Do not infer their sizes. */
 extern void __real_sub_00411BA0(void);
 void __wrap_sub_00411BA0(void) {
+#ifdef OM_FILES
+    if (icon && icon->stream == g_ecx) { icon_field(icon); return; }
+#endif
     observation *r = active;
     if (!r || !r->shot || !r->stage || r->stage > 13 || r->stream != g_ecx) {
         __real_sub_00411BA0();

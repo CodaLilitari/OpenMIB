@@ -139,7 +139,7 @@ def events(idx):
 
 def compare_trace(log, edition, expected, route, startup, details=None, require_fields=False,
                   copy_mode=None, require_ranges=False, scene_rows=None, require_scenes=False,
-                  require_prefixes=False, file_rows=None, require_files=False):
+                  require_prefixes=False, file_rows=None, require_files=False, require_icons=False):
     dispatch, entry = {"retail-en-1.00": (8941, "00445390"),
                        "retail-it-1.00": (8948, "00445480")}[edition]
     require(log.count("[mib-host] Script completed after") == 1 and
@@ -151,9 +151,9 @@ def compare_trace(log, edition, expected, route, startup, details=None, require_
     require(re.search(r"^\[script\] .*click \(\d+, 82\)", log, re.M),
             "no observed start input")
     copies = shot_evidence.copy_report(log, copy_mode)
-    file_mode = require_files or file_trace.PREFIX in log
+    file_mode = require_files or require_icons or file_trace.PREFIX in log or file_trace.ICON in log
     require(not file_mode or file_rows is not None, "file walks required")
-    file_report = file_trace.verify(log, route, file_rows) if file_mode else None
+    file_report = file_trace.verify(log, route, file_rows, require_icons) if file_mode else None
     prefixes = file_mode or require_prefixes or "[openmib] prefix-" in log
     scenes = prefixes or require_scenes or "[openmib] scene-" in log
     require(not scenes or scene_rows is not None, "scene layout required")
@@ -245,7 +245,9 @@ def inspect_payload(probe, key, payload, *args):
 
 
 def inspect_file(probe, key, payload, idx):
-    return file_evidence.check(payload, idx, inspect_payload(probe, key, payload, "--walk"))
+    row = file_evidence.check(payload, idx, inspect_payload(probe, key, payload, "--walk"))
+    file_trace.check_icons(payload, row)
+    return row
 
 
 def inspect_shots(probe, key, payload, idx, scripts=None):
@@ -357,6 +359,7 @@ def compare_demo(path, probe, retail, retail_payload, retail_pin, sources,
     demo_scenes = scene_evidence.check(data, ny, demo_details,
                                        inspect_payload(probe, "demo New York", data, "--scenes"))
     prefix_evidence.check(data, demo_scenes, inspect_payload(probe, "demo New York", data, "--prefixes"))
+    file_trace.check_icons(data, walks["NEWYORK.MIB"], demo_scenes)
     prefixes = prefix_evidence.compare_demo(data, demo_scenes, retail_payload, retail_scenes, sources)
     scene_check = scene_evidence.compare_demo(data, demo_scenes, retail_payload, retail_scenes)
     branch = layout_evidence.compare(data, retail_payload, demo_details, retail_details,
@@ -388,8 +391,10 @@ def compare_demo(path, probe, retail, retail_payload, retail_pin, sources,
 
 def verify(root, probe, sources=None, traces=None, demo=None, teasers=False,
            require_fields=False, copy_mode=None, require_ranges=False, require_scenes=False,
-           require_prefixes=False, require_files=False, require_inventory=False):
-    require_files = require_files or require_inventory
+           require_prefixes=False, require_files=False, require_inventory=False, require_icons=False,
+           *, save_log=None):
+    require_inventory = require_inventory or require_icons
+    require_files = require_files or require_inventory or save_log is not None
     require(traces or not (require_fields or copy_mode or require_ranges or require_scenes or
                            require_prefixes or require_files),
             "reference checks require --traces")
@@ -466,6 +471,7 @@ def verify(root, probe, sources=None, traces=None, demo=None, teasers=False,
                                                 inspect_payload(probe, key, payload, "--scenes"),
                                                 scene_paths)
         prefix_evidence.check(payload, scene_rows[name], inspect_payload(probe, key, payload, "--prefixes"))
+        file_trace.check_icons(payload, walks[key], scene_rows[name])
         sid = idx["start"] // 10
         placements[name] = player_evidence.start_placement(
             payload, players[key]["body"], scene_rows[name][sid], scene_paths[sid] if scene_paths else None)
@@ -540,14 +546,17 @@ def verify(root, probe, sources=None, traces=None, demo=None, teasers=False,
     if traces:
         routes = [["newyork", "hq", "arctic", "amazon"],
                   ["newyork", "gallery", "frales", "undergnd", "temple"]]
-        result["runtime"] = [
-            compare_trace(path.read_text(encoding="utf-8"), pin["id"], expected_events, route, startup,
-                          details, require_fields, copy_mode, require_ranges, scene_rows,
-                          require_scenes, require_prefixes, walks, require_files)
-            for path, route in zip(traces, routes, strict=True)
-        ]
+        def check_route(log, route):
+            return compare_trace(log, pin["id"], expected_events, route, startup, details,
+                                 require_fields, copy_mode, require_ranges, scene_rows,
+                                 require_scenes, require_prefixes, walks, require_files, require_icons)
+
+        result["runtime"] = [check_route(path.read_text(encoding="utf-8"), route)
+                             for path, route in zip(traces, routes, strict=True)]
+        if save_log is not None:
+            result["save_trace"] = check_route(save_log, ["newyork", "arctic"])
         require(len({(bool(r["verified_ranges"]), bool(r["scene_returns"]), bool(r["prefix_ranges"]),
-                      bool(r["file_reads"]))
+                      bool(r["file_reads"]), bool((r["file_reads"] or {}).get("icon_assignments")))
                      for r in result["runtime"]}) == 1,
                 "inconsistent range coverage across routes")
         if require_inventory:
@@ -575,6 +584,7 @@ def main():
                     help="require the file header sequence and all file, scene and shot observations")
     ap.add_argument("--require-inventory", action="store_true",
                     help="require all file observations and six identified inventory loads")
+    ap.add_argument("--require-icons", action="store_true", help="also require observed icon field assignments")
     ap.add_argument("--copy-mode", choices=("shadow", "native"),
                     help="require complete shot fields and a clean buffered read summary")
     ap.add_argument("--json", action="store_true")
@@ -582,7 +592,7 @@ def main():
     try:
         report = verify(args.root, args.probe, args.sources, args.traces, args.demo, args.teasers,
                         args.require_fields, args.copy_mode, args.require_ranges, args.require_scenes,
-                        args.require_prefixes, args.require_files, args.require_inventory)
+                        args.require_prefixes, args.require_files, args.require_inventory, args.require_icons)
     except (OSError, ValueError, KeyError, zipfile.BadZipFile, subprocess.SubprocessError) as exc:
         print(f"Verification failed: {exc}", file=sys.stderr)
         return 1
@@ -624,6 +634,8 @@ def main():
             reads = [p["file_reads"] for p in report["runtime"]]
             print(f"Matched {sum(p['headers'] for p in reads)} file headers and "
                   f"{sum(p['ranges'] for p in reads):,} file ranges.")
+            if "icon_assignments" in reads[0]:
+                print(f"Matched {sum(r['icon_assignments'] for r in reads)} observed icon assignments.")
             if "identified_inventory" in reads[0]:
                 print("Matched inventory reads", reads[0]["identified_inventory"])
             elif reads[0]["ambiguous_inventory"]:

@@ -84,7 +84,8 @@ def check(data, index, row):
 def summary(files):
     counts = Counter(k for row in files.values() for k, _, _ in row["ranges"])
     return {"files": len(files), "bytes": sum(r["end"] for r in files.values()),
-            "ranges": sum(counts.values()), "records": dict(sorted(counts.items()))}
+            "ranges": sum(counts.values()), "records": dict(sorted(counts.items())),
+            "icons": sum(len(w["icons"]) for w in files.values())}
 
 
 def block(rows, name):

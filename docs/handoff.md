@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-The standalone C11 reader and probe build with GCC, Clang and MSVC x64. The 64 synthetic Python cases, stream and layout tests and four smoke-report cases passed on all three build paths. Linux also exercised two mock guest adapters, the callback schedule fixture and Clang address and undefined behavior sanitizers. The optional runtime work used Vespera’s recompilation on Linux x86-64. Windows reproduced the static and saved-trace results.
+The standalone C11 reader and probe build with GCC, Clang and MSVC x64. The 67 synthetic Python cases, stream and layout tests and four smoke-report cases passed on all three build paths. Linux also exercised two mock guest adapters, the callback schedule fixture and Clang address and undefined behavior sanitizers. The optional runtime work used Vespera’s recompilation on Linux x86-64. Windows reproduced the static and saved-trace results.
 
 | Boundary | Demonstrated | Still open |
 | --- | --- | --- |
@@ -18,11 +18,13 @@ Read the [comparison report](native-reads.md), including the earlier failing bra
 
 The [source inventory](unlinked-shots.md) accounts for 193 linked shots, three standalone files and 32 additional level scripts. The [inventory checker](file-walk.md#which-inventory-files-did-the-reference-read) matches the five item and ten weapon records to their declarations, including 30 icons, 31 animations and 20 additional effect animations.
 
+The [icon observer](file-walk.md#what-reached-the-icon-objects) matched 320 assignments per edition and copy mode across the two routes, travel to the save point and reload. The Arctic save has four player icons and 26 unchanged scene icons. A separate comparison identifies K by all 6,031 bytes of the player's own animation block.
+
 The Italian declarations also predict 201 player animations, eight starting poses, 107 local values, 17 movie entries and 82 sound references. HQ has two numeric sound exceptions. A strict comparison of the original Italian file-traced run correctly fails on a two-byte save difference. Retain that control. Local agents can recheck the outputs in a saved replay directory along with the original smoke reports.
 
 ## Next measurable comparison
 
-The file walk now reaches the first scene through the player and level tables. Preserve the old search as a cross-check. A [second comparison](file-walk.md#which-inventory-files-did-the-reference-read) now resolves all six inventory reads in the first route within the pinned set. The next useful comparison is between the standalone inventory records and what the reference actually assigns to guest objects. Begin with a single measured field, such as the icon dimensions, and one deliberately wrong expectation. The current tests prove stored values and stream positions. They do not observe assignment or on-screen selection.
+Preserve the search-based index as a cross-check. The [six inventory matches](file-walk.md#which-inventory-files-did-the-reference-read) and measured icon writes now supply a starting point for checking the weapon data. Compare the declared ammunition values to the first observed destination writes for one weapon. Deliberately perturb one expected value. Distinguish initial state from later changes during play. The icon measurements end at reader return, before any subsequent use or on-screen selection.
 
 Preserve the OpenDemolition separation between original data, a running reference and independently written native code. Use a shadow prediction before a live substitution. Record what was measured and include a failing test. The dispatch table contains aliases, generated stubs and library entries. Its size cannot serve as a percentage of native game code.
 

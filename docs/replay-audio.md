@@ -40,18 +40,18 @@ for mode in shadow native; do
 done
 python3 -B "$OM/tools/compare_replay.py" --game-dir "$GAME" --probe "$PROBE" \
   --shadow-bin "$out/shadow" --native-bin "$out/native" --scripts "$SCRIPTS" \
-  --out "$out/replay" --require-inventory --require-sync --save-controls > "$out/result.json"
+  --out "$out/replay" --require-icons --require-sync --save-controls > "$out/result.json"
 ```
 
-Use `fixed-mix-$mode` with `--require-mixer` instead of `--require-sync` for the mixer-only control. Use `fixed-$mode` without either timing requirement for the original clock experiment. Keep `files`, `--require-inventory` and `--save-controls` for the same file measurements. To recheck completed directories without relaunching either binary see [local testing](testing.md).
+Use `fixed-mix-$mode` with `--require-mixer` instead of `--require-sync` for the mixer-only control. Use `fixed-$mode` without either timing requirement for the original clock experiment. Keep `files`, `--require-icons` and `--save-controls` for the same file measurements. To recheck completed directories without relaunching either binary see [local testing](testing.md).
 
 ## Synchronized results
 
-Four full comparisons per edition with separately linked hosts gave **32/32 matching capture pairs** each time. The fourth pair included the additional [inventory fingerprints](file-walk.md#which-inventory-files-did-the-reference-read) and reproduced the earlier image and save digests. Each host also loaded each save in a fresh directory, with four additional image pairs per input. The checker requires the repeated run with the original input and host to reproduce that cross-load, even if the two controls agree with each other. The ordered inputs, reader observations, buffered totals, counted ticks, mixer blocks, callback counts and callback order fingerprints agreed in each pair. Each save was 482,345 bytes. The digests below are for the entire file, without masking sound data.
+Five full comparisons per edition with separately linked hosts gave **32/32 matching capture pairs** each time. The fourth pair included the additional [inventory fingerprints](file-walk.md#which-inventory-files-did-the-reference-read) and reproduced the earlier image and save digests. The fifth verified [icon assignments](file-walk.md#what-reached-the-icon-objects) across all four phases and reproduced those digests again. Each host also loaded each save in a fresh directory, with four additional image pairs per input. The checker requires the repeated run with the original input and host to reproduce that cross-load, even if the two controls agree with each other. The ordered inputs, reader observations, buffered totals, counted ticks, mixer blocks, callback counts and callback order fingerprints agreed in each pair. Each save was 482,345 bytes. The digests below are for the entire file, without masking sound data.
 
 | Edition | SHA-256 in both modes and repeats |
 | --- | --- |
 | Italian | `927b57400a7e086f3d2b08c2128c26c131f6a2ebebbad55d495724458b71dd3f` |
 | UK English | `3224825ad9ded3b281ac3ba9fec500bb68cca7d3b22b748226aedf11c3f8395a` |
 
-These are **within-edition** comparisons. We did not swap languages. The auxiliary clock sample counts and order fingerprints sometimes varied. The report exposes that difference as `same_clock_diagnostics` separately from `output_match`. A single changed save byte, missing capture, changed input sequence or unequal reader totals still fails the output comparison. This test cannot establish identical behavior at unobserved times or in other levels.
+These are **within-edition** comparisons. We did not swap languages. The auxiliary clock sample counts and order fingerprints sometimes varied. In the fifth UK save phase the shadow build recorded 4,267,576 samples and the native build 4,267,577. Both recorded 626,111 ticks. The report exposes that difference as `same_clock_diagnostics` separately from `output_match`. A single changed save byte, missing capture, changed input sequence or unequal reader totals still fails the output comparison. This test cannot establish identical behavior at unobserved times or in other levels.

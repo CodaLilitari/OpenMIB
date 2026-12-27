@@ -84,6 +84,16 @@ typedef void (*om_visit_range)(void *context, const char *kind, size_t start, si
 const char *om_walk_file(const uint8_t *data, size_t length, om_file_layout *out,
                          om_visit_range visit, void *context);
 
+/* Fixed-width Sprite2D body at a previously measured range. The first
+   four bytes are opaque. The 13-byte name is a field, not a C string.
+   Positions and flag are the raw little-endian words. */
+typedef struct {
+    uint8_t name[13];
+    uint32_t width, height, flag, x, y;
+} om_icon;
+
+const char *om_read_icon(const uint8_t *data, size_t length, size_t offset, om_icon *out);
+
 const char *om_walk_shot(const uint8_t *data, size_t length, size_t id_offset,
                          size_t limit, om_shot_layout *out, om_visit_range visit, void *context);
 

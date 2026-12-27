@@ -28,6 +28,7 @@ class Hooks:
         self.require_prefixes = args.require_prefixes
         self.require_files = args.require_files
         self.require_inventory = args.require_inventory
+        self.require_icons = args.require_icons
         self.require_sync = args.require_sync
         self.require_controls = args.require_controls
         self.copy_mode = args.copy_mode
@@ -42,7 +43,8 @@ class Hooks:
         report = verify.verify(self.roots[edition], self.probe, self.sources, self.traces[edition],
                                self.demo, self.teasers, self.require_fields, self.copy_mode,
                                self.require_ranges, self.require_scenes, self.require_prefixes,
-                               self.require_files, self.require_inventory and bool(self.traces[edition]))
+                               self.require_files, self.require_inventory and bool(self.traces[edition]),
+                               self.require_icons and bool(self.traces[edition]))
         verify.require(report["edition"] == self.pins[edition]["id"], "incorrect edition binding")
         return {"ok": True, "edition": report["edition"],
                 "compiled_inputs": sum(report["headers"].values()),
@@ -141,19 +143,26 @@ class Hooks:
         root = self.replays[edition]
         verify.require(root is not None, "no replay directory configured")
         report = compare_replay.recheck(self.roots[edition], self.probe, edition, root,
-                                        self.require_sync, self.require_controls, self.require_inventory)
+                                        self.require_sync, self.require_controls, self.require_inventory,
+                                        self.require_icons)
         save = report["phases"]["saveload_save"]
         return {"edition": edition, "ok": report["output_match"], "source": "saved replay files",
                 "capture_count": report["capture_count"], "matching_captures": report["matching_captures"],
                 "clock_diagnostics_match": report["same_clock_diagnostics"],
                 "inventory": {m: report[m + "_traces"][0]["file_reads"] for m in compare_replay.MODES},
+                "icon_assignments": {
+                    m: {"part1": report[m + "_traces"][0]["file_reads"].get("icon_assignments"),
+                        "part2": report[m + "_traces"][1]["file_reads"].get("icon_assignments"),
+                        "saveload_save": report["save_traces"][m]["file_reads"].get("icon_assignments"),
+                        "saveload_load": report["loads"][m].get("icon_assignments")}
+                    for m in compare_replay.MODES},
                 "save": report["save_comparison"], "saves": {
                     m: {"bytes": save[m]["save_bytes"], "sha256": save[m]["save_sha256"]}
                     for m in compare_replay.MODES},
                 "phases": {key: {"comparison": pair["comparison"], "mixer": pair["native"]["mixer"],
                                  "timer": pair["native"]["timer"]}
                            for key, pair in report["phases"].items()},
-                "loads": {m: {k: row[k] for k in ("save_ranges", "scene_returns", "verified_bodies",
+                "loads": {m: {k: row[k] for k in ("save_ranges", "saved_player", "scene_returns", "verified_bodies",
                                                    "verified_ranges", "prefix_ranges", "scene_ranges")}
                           for m, row in report["loads"].items()},
                 "controls": {m: pair["comparison"] for m, pair in report.get("controls", {}).items()}}
@@ -186,12 +195,13 @@ def main():
     parser.add_argument("--require-prefixes", action="store_true")
     parser.add_argument("--require-files", action="store_true")
     parser.add_argument("--require-inventory", action="store_true", help="require inventory observations in configured traces and replays")
+    parser.add_argument("--require-icons", action="store_true", help="require observed icon fields in configured traces and replays")
     parser.add_argument("--require-sync", action="store_true", help="require synchronized replay receipts")
     parser.add_argument("--require-controls", action="store_true", help="require both saved control pairs")
     parser.add_argument("--copy-mode", choices=("shadow", "native"))
     parser.add_argument("--serve", action="store_true", help="serve MCP over stdio instead of one JSON run")
     args = parser.parse_args()
-    if args.require_inventory and not (args.it_replay or args.en_replay or args.it_traces or args.en_traces):
+    if (args.require_inventory or args.require_icons) and not (args.it_replay or args.en_replay or args.it_traces or args.en_traces):
         parser.error("inventory observations need at least one trace pair or replay directory")
     if (args.require_sync or args.require_controls) and not (args.it_replay or args.en_replay):
         parser.error("replay requirements need --it-replay or --en-replay")

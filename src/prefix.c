@@ -2,6 +2,22 @@
    Only measured tag combinations are supported. Long fixed bodies are
    opaque and the walker has no dependency on guest objects or code. */
 #include "walk.h"
+#include <string.h>
+
+const char *om_read_icon(const uint8_t *data, size_t length, size_t offset, om_icon *out) {
+    if (!data || !out || length > OM_MAX_FILE || offset > length || length - offset < 37)
+        return "invalid icon window";
+    const uint8_t *p = data + offset;
+    om_icon r = {0};
+    memcpy(r.name, p + 4, sizeof r.name);
+    r.width = read32(p + 17);
+    r.height = read32(p + 21);
+    r.flag = read32(p + 25);
+    r.x = read32(p + 29);
+    r.y = read32(p + 33);
+    *out = r;
+    return NULL;
+}
 
 static int optional_block(walker *w, size_t bytes) {
     uint8_t marker;

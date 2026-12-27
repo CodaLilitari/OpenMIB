@@ -471,6 +471,30 @@ class Sequential(unittest.TestCase):
         a, b = self.walk(self.manager())["second_image"]
         self.assertEqual(self.manager()[a:b], b"\x29" + Layout.obj)
 
+    def test_inventory_icon_assignment(self):
+        fields = words(40, 12, 1, 566, 4)
+        sprite = bytes(4) + b"NAME.BMP".ljust(13, b"\0") + fields
+        data = header("Item") + b"\x0f" + self.effect + b"\x2d" + sprite + bytes(33)
+        r = self.walk(data)
+        a = len(header("Item")) + 1 + len(self.effect) + 1
+        name = file_trace.fingerprint(sprite[4:17])
+        self.assertEqual(r["icons"], [[a, name, 40, 12, 1, 566, 4]])
+        self.assertNotIn("NAME.BMP", json.dumps(r))
+        file_trace.check_icons(data, r)
+        changed = bytearray(data)
+        changed[a+17] ^= 1
+        with self.assertRaises(ValueError):
+            file_trace.check_icons(changed, r)
+        line = f"[openmib-icon] start={a} name={name} w=40 h=12 field=1 x=566 y=4"
+        done = f"[openmib-files] kind=Sprite2D start={a} end={a+37}"
+        log = line + "\n" + done
+        self.assertEqual(file_trace.icon_fields(log, [r], True), 1)
+        self.assertIsNone(file_trace.icon_fields(done, [r], False))
+        for bad in (done, line, line + "\n" + log, log.replace("w=40", "w=41"),
+                    log.replace("y=4", "y=5"), log.replace(name, "0"*16), done + "\n" + line):
+            with self.assertRaises(ValueError):
+                file_trace.icon_fields(bad, [r], True)
+
     def test_ignore_false_tags(self):
         raw = self.level(swap=True)
         expected = self.walk(raw)
@@ -1060,6 +1084,30 @@ class FileTrace(unittest.TestCase):
         with self.assertRaises(ValueError):
             verify.verify(None, PROBE, require_files=True)
 
+    def test_save_route_checks_the_agent_and_each_icon(self):
+        route = ("newyork", "arctic")
+        files = {k: {**v, "icons": []} for k, v in self.files.items()}
+        files["data/arctic.mib"] = files["data/gallery.mib"]
+        files["data/agentk.bin"] = {
+            "index": {"kind": "Player"}, "end": 310,
+            "ranges": [["Sprite2D", 150, 187], ["Player", 128, 310]],
+            "icons": [[150, "a"*16, 12, 10, 1, 0, 5]]}
+        # Use only the first two level opens from the longer fixture.
+        stop = next(i for i, s in enumerate(self.log) if "frales.mib" in s)
+        log = "\n".join(self.log[:stop] + [
+            r'[io] READ  "C:\DATA\AGENTK.BIN"',
+            "[openmib-files] header kind=Player size=310",
+            "[openmib-icon] start=150 name=" + "a"*16 + " w=12 h=10 field=1 x=0 y=5",
+            "[openmib-files] kind=Sprite2D start=150 end=187",
+            "[openmib-files] kind=Player start=128 end=310"]).replace("gallery", "arctic")
+        self.assertEqual(file_trace.verify(log, route, files, True)["icon_assignments"], 1)
+        for bad in (log.replace("AGENTK", "AGENTJ"), log.replace("h=10", "h=11"),
+                    log.replace("arctic.mib", "gallery.mib"), log.replace("[openmib-icon]", "")):
+            with self.assertRaises(ValueError):
+                file_trace.verify(bad, route, files, True)
+        with self.assertRaises(ValueError):
+            verify.verify(None, PROBE, save_log=log)
+
     def test_inventory_ambiguity_preserved(self):
         rows = [["Weapon", 129, 11000]]
         row = {"index": {"kind": "Weapon"}, "end": 11000, "ranges": rows}
@@ -1096,6 +1144,25 @@ class FileTrace(unittest.TestCase):
             file_trace.verify_groups(file_trace.parse(log), plan, {"b": rows["b"], "c": rows["b"]})
         with self.assertRaises(ValueError):
             file_trace.verify_groups(file_trace.parse(log + "\n" + log.split(" key=")[0]), plan*2, rows)
+
+    def test_saved_player_needs_a_unique_block_and_the_right_icons(self):
+        player = {"block": b"abc", "animations": [1, 2]}
+        records = bytes(range(120))
+        icons = save_evidence.icon_bodies(records, {"icons": [[1], [40], [80]]})
+        self.assertEqual(icons, [records[1:38], records[40:77], records[80:117]])
+        blocks = {"agentk": b"abc", "agentl": b"def"}
+        items, scenes = icons[:2], icons[2:]
+        reference = blocks, items, scenes
+        result = save_evidence.compare_player(player, items, scenes, reference)
+        self.assertEqual(result, {"match": "agentk", "animations": 2, "animation_bytes": 3,
+                                  "equipment_icons": 2, "scene_icons": 1})
+        for bad in (b"abc", b"xyz"):
+            with self.assertRaises(ValueError):
+                save_evidence.compare_player(player, items, scenes,
+                                             ({"agentk": bad, "agentl": b"abc"}, items, scenes))
+        for wrong, area in ((items[::-1], scenes), (items, []), (icons, [])):
+            with self.assertRaises(ValueError):
+                save_evidence.compare_player(player, wrong, area, reference)
 
     def test_load_requires_full_open_and_all_ranges(self):
         opened = r'[io] READ  "C:\SAVES\Save0000.MiB"'
