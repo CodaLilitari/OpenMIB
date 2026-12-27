@@ -38,6 +38,7 @@ def inspect(probe, data):
     expect((idx["kind"], idx["version"]) == ("Save Game", "1.00"), "expected a 1.00 save")
     file_evidence.check(data, idx, row)
     file_trace.check_icons(data, row)
+    file_trace.check_weapons(data, row)
     (start, end), = parts(row, "SoundMgr")
     return row, {"bytes": len(data), "sha256": verify.digest(data), "level": idx["level"],
                  "shot": idx["start"], "sound_manager": [start, end],
@@ -132,10 +133,13 @@ def check_load(probe, data, log, edition, mode, prepared):
     scenes = scene_evidence.check(data, idx, saved, verify.inspect_payload(probe, "save", data, "--scenes"))
     prefix_evidence.check(data, scenes, verify.inspect_payload(probe, "save", data, "--prefixes"))
     file_trace.check_icons(data, row, scenes)
+    file_trace.check_weapons(data, row, scenes)
     icons = icon_bodies(data, row)
     count = len(parts(row, "Sprite2D", row["tables"]["player"], row["tables"]["globals"]))
     file_report["saved_player"] = compare_player(player_evidence.read(data, row), icons[:count],
                                                  icons[count:], reference)
+    if file_trace.WEAPON in log:
+        file_report["weapon_assignments"] = file_trace.weapon_fields(log, [row], True)
     if file_trace.ICON in log:
         file_report["icon_assignments"] = file_trace.icon_fields(log, [row], True)
     result = verify.compare_readers(log, {"save": verify.events(idx)}, ["save"], calls,

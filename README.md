@@ -43,7 +43,7 @@ For CMake earlier than 3.20, run the last command inside the build directory wit
 ../openmib-build/openmib-probe --scenes "$IT/Data/NEWYORK.mib"
 ```
 
-On a Visual Studio build the executable is in `../openmib-build/Release/openmib-probe.exe`. With no argument it accepts binary standard input. `--walk` follows the file in order, reports table offsets and checks the final byte position. The default index remains an independent search. `--details` searches for the camera shape. `--layout` reads the counts and record sizes in sequence and reports nested byte ranges. `--layers` reports the Cel2D and Frame2D fields used for backdrop placement. `--scenes` checks the lists on both sides of the shot group. Single-file mode does structural checks only. Use the verifier for edition and full-file checks.
+On a Visual Studio build the executable is in `../openmib-build/Release/openmib-probe.exe`. With no argument it accepts binary standard input. `--walk` follows the file in order, reports table offsets, icons and [weapon settings](docs/weapon-settings.md), and checks the final byte position. The default index remains an independent search. `--details` searches for the camera shape. `--layout` reads the counts and record sizes in sequence and reports nested byte ranges. `--layers` reports the Cel2D and Frame2D fields used for backdrop placement. `--scenes` checks the lists on both sides of the shot group. Single-file mode does structural checks only. Use the verifier for edition and full-file checks.
 
 ### Check a disc
 

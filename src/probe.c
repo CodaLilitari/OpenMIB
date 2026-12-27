@@ -75,6 +75,13 @@ static void print_layer(void *ctx, const char *kind, size_t a, size_t b) {
     out->comma = 1;
 }
 
+static uint64_t fingerprint(const uint8_t *bytes, size_t length) {
+    uint64_t key = UINT64_C(14695981039346656037);
+    for (size_t i = 0; i < length; ++i)
+        key = (key ^ bytes[i]) * UINT64_C(1099511628211);
+    return key;
+}
+
 static void print_icon(void *ctx, const char *name, size_t a, size_t b) {
     if (strcmp(name, "Sprite2D")) return;
     icon_output *out = ctx;
@@ -83,12 +90,55 @@ static void print_icon(void *ctx, const char *name, size_t a, size_t b) {
         out->failed = 1;
         return;
     }
-    uint64_t key = UINT64_C(14695981039346656037);
-    for (size_t i = 0; i < sizeof v.name; ++i)
-        key = (key ^ v.name[i]) * UINT64_C(1099511628211);
+    uint64_t key = fingerprint(v.name, sizeof v.name);
     printf("%s[%zu,\"%016" PRIx64 "\",%" PRIu32 ",%" PRIu32 ",%" PRIu32 ",%" PRIu32 ",%" PRIu32 "]",
            out->comma ? "," : "", a, key, v.width, v.height, v.flag, v.x, v.y);
     out->comma = 1;
+}
+
+typedef struct {
+    const uint8_t *data;
+    size_t size;
+    size_t first, at, second, end;
+    int comma, failed;
+} weapon_output;
+
+static void print_weapon(void *ctx, const char *name, size_t a, size_t b) {
+    weapon_output *out = ctx;
+    /* The callback order is postorder. A Weapon ends with its second Item.
+       Bind both ends so a prior unrelated Item cannot provide the settings. */
+    if (!strcmp(name, "Item")) {
+        out->first = out->second;
+        out->at = out->end;
+        out->second = a;
+        out->end = b;
+        return;
+    }
+    if (strcmp(name, "Weapon")) return;
+    om_weapon_settings v;
+    if (a != out->first || b != out->end || out->at <= a || out->second < out->at ||
+        out->second - out->at != 155 ||
+        om_read_weapon_settings(out->data, out->size, out->at, &v)) {
+        out->failed = 1;
+        return;
+    }
+    printf("%s[%zu,%zu,%zu,%" PRIu32 ",%" PRIu32 ",%" PRIu32 ",%u,%u,%" PRIu32
+           ",%" PRIu32 ",\"%016" PRIx64 "\"]", out->comma ? "," : "", a, out->at, b,
+           v.ammo, v.maximum, v.kickback_bits, (unsigned)v.byte_a, (unsigned)v.byte_b,
+           v.variation, v.field18, fingerprint(v.effect, sizeof v.effect));
+    out->comma = 1;
+}
+
+static const char *inventory(const uint8_t *p, size_t n, om_file_layout *r,
+                             om_visit_range visit, void *ctx) {
+    const char *err = om_walk_file(p, n, r, visit, ctx);
+    if (err) return err;
+    for (size_t i = 0; i < r->index.scene_count; ++i) {
+        om_scene_prefix area;
+        err = om_walk_scene_prefix(p, n, r->index.scenes[i].offset + 5, n, &area, visit, ctx);
+        if (err) return err;
+    }
+    return NULL;
 }
 
 static const char *walk_file(const uint8_t *p, size_t n) {
@@ -117,14 +167,14 @@ static const char *walk_file(const uint8_t *p, size_t n) {
        arbitrary strings are copied to JSON. The file already passed. */
     printf("],\"icons\":[");
     icon_output out = {p, n, 0, 0};
-    err = om_walk_file(p, n, &r, print_icon, &out);
+    err = inventory(p, n, &r, print_icon, &out);
     if (err) return err;
-    for (size_t i = 0; i < r.index.scene_count; ++i) {
-        om_scene_prefix area;
-        err = om_walk_scene_prefix(p, n, r.index.scenes[i].offset + 5, n, &area, print_icon, &out);
-        if (err) return err;
-    }
     if (out.failed) return "inconsistent icon range";
+    printf("],\"weapons\":[");
+    weapon_output weapons = {p, n, 0, 0, 0, 0, 0, 0};
+    err = inventory(p, n, &r, print_weapon, &weapons);
+    if (err) return err;
+    if (weapons.failed) return "inconsistent weapon range";
     puts("]}");
     return NULL;
 }

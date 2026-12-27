@@ -94,6 +94,20 @@ typedef struct {
 
 const char *om_read_icon(const uint8_t *data, size_t length, size_t offset, om_icon *out);
 
+/* Exactly 54 serialized bytes after the first Item of a measured Weapon.
+   Numeric fields preserve the bit patterns of the original little-endian
+   words. No alignment, enum, signedness or string termination is assumed.
+   Callers use the individual fields, never sizeof(om_weapon_settings) on disk. */
+typedef struct {
+    uint32_t ammo, maximum, kickback_bits;
+    uint8_t byte_a, byte_b;
+    uint32_t variation, field18;
+    uint8_t effect[32];
+} om_weapon_settings;
+
+const char *om_read_weapon_settings(const uint8_t *data, size_t length, size_t offset,
+                                    om_weapon_settings *out);
+
 /* Cel2D body and the fixed fields of a Frame2D. The 13-byte field may
    lack a terminator. Positions, selectors and flags are raw unsigned words.
    Supply a range from the walker, which handles variable frame scripts. */

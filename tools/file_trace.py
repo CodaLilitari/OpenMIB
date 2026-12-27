@@ -69,6 +69,48 @@ def icon_fields(log, walks, required):
     return len(expected)
 
 
+WEAPON = "[openmib-weapon]"
+
+
+def check_weapons(data, row, scenes=None):
+    """Match native predictions to raw bytes and both Item intervals, including the effect."""
+    records = row["weapons"]
+    for start, at, end, *fields, key in records:
+        expect(0 < start < at and at+155 < end <= len(data) and data[start-1] == 0x24
+               and data[at+154] == 0x0f and fields == list(struct.unpack_from("<IIIBBII", data, at))
+               and fingerprint(data[at+22:at+54]) == key, "incorrect weapon payload")
+    groups = [row["ranges"]]
+    if scenes is not None:
+        groups.extend(s["prefix"]["ranges"] for s in scenes.values())
+    elif row["index"].get("scenes"):
+        records = [v for v in records if v[0] < row["index"]["scenes"][0]["offset"]]
+    expected = []
+    for ranges in groups:
+        items = {a: b for kind, a, b in ranges if kind == "Item"}
+        for kind, a, b in ranges:
+            if kind == "Weapon":
+                at = items.get(a)
+                expect(at is not None and items.get(at+155) == b, "incorrect weapon Item pair")
+                expected.append([a, at, b])
+    expect([r[:3] for r in records] == expected, "weapon range order differs")
+
+
+def weapon_fields(log, walks, required):
+    if WEAPON not in log and not required:
+        return None
+    lines = [s for s in log.splitlines() if s.startswith(WEAPON) or
+             s.startswith(PREFIX + " kind=Weapon ") or
+             (s.startswith("[openmib] prefix-range ") and " kind=Weapon " in s)]
+    records = [record for walk in walks for record in walk["weapons"]]
+    expect(records and len(lines) == len(records)*2, "missing or extra weapon comparisons")
+    for i, (a, at, b, ammo, maximum, kick, x, y, variation, extra, name) in enumerate(records):
+        receipt = (f"{WEAPON} start={a} at={at} ammo={ammo} max={maximum} kick={kick:08x}"
+                   f" bytes={x},{y} variation={variation} field={extra} effect={name}")
+        expect(lines[2*i] == receipt and lines[2*i+1].endswith(f" kind=Weapon start={a} end={b}"),
+               f"weapon assignment {i+1} differs")
+    return len(records)
+
+
 def parse(log):
     groups, pending = [], None
     for line in log.splitlines():
@@ -101,17 +143,23 @@ def expected(row, first_level):
             (part[0] != "Game" or first_level)]
 
 
-def verify(log, route, files, require_icons=False):
+def verify(log, route, files, require_icons=False, require_weapons=False):
     expect(tuple(route) in ROUTES, "unknown file trace route")
     plan = STARTUP + ROUTES[tuple(route)]
     report = verify_groups(parse(log), plan, files)
     if "identified_inventory" in report:
         expect(report["identified_inventory"] == INVENTORY, "inventory file order differs")
-    if require_icons or ICON in log:
+    icons = require_icons or ICON in log
+    weapons = require_weapons or WEAPON in log
+    if icons or weapons:
         names = iter(report.get("identified_inventory", ()))
         order = [key if isinstance(key, str) else next(names, None) for key in plan]
-        expect(all(key in files for key in order), "missing inventory identity for icon comparison")
-        report["icon_assignments"] = icon_fields(log, [files[key] for key in order], True)
+        expect(all(key in files for key in order), "missing inventory identity for field comparison")
+        walks = [files[key] for key in order]
+        if icons:
+            report["icon_assignments"] = icon_fields(log, walks, True)
+        if weapons:
+            report["weapon_assignments"] = weapon_fields(log, walks, True)
     return report
 
 

@@ -150,7 +150,78 @@ static void icon_field(icon_observation *i) {
     errno = saved;
 }
 
+/* The Weapon reader calls Item twice. Its first Item shares the destination
+   and stream with the outer object. Only the next eight reads belong to
+   these settings. The sound readers and second Item have their own state. */
+typedef struct {
+    uint32_t owner, stream, temporary;
+    int64_t start, at;
+    unsigned stage;
+    int bad;
+    uint32_t values[7];
+    uint8_t effect[32];
+} weapon_observation;
+
+static _Thread_local weapon_observation *weapon;
+
+static void weapon_field(weapon_observation *w) {
+    static const uint32_t offset[] = {0, 4, 8, 12, 13, 14, 18, 22, 54};
+    static const uint32_t target[] = {5000, 5004, 5008, 0, 0, 5020, 5028, 5040};
+    unsigned i = w->stage++;
+    uint32_t dest = word(g_esp + 4), bytes = word(g_esp + 8);
+    int64_t pos = w->at + offset[i];
+    if (!dest || id_offset(w->stream) != pos || bytes != offset[i+1] - offset[i] ||
+        (target[i] && dest != w->owner + target[i])) w->bad = 1;
+    if (i == 3) w->temporary = dest;
+    if (i == 4 && w->temporary != dest) w->bad = 1;
+    __real_sub_00411BA0();
+    int saved = errno;
+    if (id_offset(w->stream) != pos + bytes) w->bad = 1;
+    if (!w->bad) {
+        if (i == 7) memcpy(w->effect, guest(dest), sizeof w->effect);
+        else w->values[i] = target[i] ? word(dest) : *guest(dest);
+    }
+    errno = saved;
+}
+
+static void observe_weapon(void (*reader)(void), uint32_t stream, int64_t start) {
+    weapon_observation w = { .owner = g_ecx, .stream = stream, .start = start, .at = -1 };
+    weapon_observation *parent = weapon;
+    if (parent || start < 0 || !w.owner || w.owner > UINT32_MAX - 5071) w.bad = 1;
+    weapon = &w;
+    reader();
+    int saved = errno;
+    weapon = parent;
+    const uint32_t *v = w.values;
+    /* Check persistence at return, separately from the immediate writes.
+       The two byte transfers reuse a temporary, not direct object writes. */
+    if (w.bad || w.stage != 8 || w.at <= start || id_offset(stream) <= w.at + 155 ||
+        memcmp(v, guest(w.owner + 5000), 12) || word(w.owner + 5012) != v[3] ||
+        word(w.owner + 5016) != v[4] || word(w.owner + 5020) != v[5] ||
+        word(w.owner + 5028) != v[6] || memcmp(w.effect, guest(w.owner + 5040), 32)) {
+        fprintf(stderr, "[openmib-weapon] invalid field sequence\n");
+    } else {
+        fprintf(stderr, "[openmib-weapon] start=%" PRId64 " at=%" PRId64
+                " ammo=%" PRIu32 " max=%" PRIu32 " kick=%08" PRIx32
+                " bytes=%" PRIu32 ",%" PRIu32 " variation=%" PRIu32
+                " field=%" PRIu32 " effect=%016" PRIx64 "\n",
+                start, w.at, v[0], v[1], v[2], v[3], v[4], v[5], v[6],
+                fingerprint(w.effect, sizeof w.effect));
+    }
+    errno = saved;
+}
+
 static void observed_part(const char *kind, void (*reader)(void), uint32_t stream, int64_t start) {
+    if (!strcmp(kind, "Weapon")) { observe_weapon(reader, stream, start); return; }
+    if (weapon && weapon->at < 0 && !strcmp(kind, "Item") && weapon->owner == g_ecx) {
+        if (stream != weapon->stream || start != weapon->start) weapon->bad = 1;
+        reader();
+        int saved = errno;
+        weapon->at = id_offset(stream);
+        if (weapon->at < 0 || weapon->at > INT64_MAX - 155) weapon->bad = 1;
+        errno = saved;
+        return;
+    }
     if (strcmp(kind, "Sprite2D")) { reader(); return; }
     icon_observation record = { .owner = g_ecx, .stream = stream, .start = start };
     icon_observation *parent = icon;
@@ -291,6 +362,8 @@ extern void __real_sub_00411BA0(void);
 void __wrap_sub_00411BA0(void) {
 #ifdef OM_FILES
     if (icon && icon->stream == g_ecx) { icon_field(icon); return; }
+    if (weapon && !weapon->bad && weapon->at >= 0 && weapon->stage < 8 &&
+        weapon->stream == g_ecx) { weapon_field(weapon); return; }
 #endif
     observation *r = active;
     if (!r || !r->shot || !r->stage || r->stage > 13 || r->stream != g_ecx) {

@@ -19,6 +19,24 @@ const char *om_read_icon(const uint8_t *data, size_t length, size_t offset, om_i
     return NULL;
 }
 
+const char *om_read_weapon_settings(const uint8_t *data, size_t length, size_t offset,
+                                    om_weapon_settings *out) {
+    if (!data || !out || length > OM_MAX_FILE || offset > length || length - offset < 54)
+        return "invalid weapon settings window";
+    const uint8_t *p = data + offset;
+    om_weapon_settings v = {0};
+    v.ammo = read32(p);
+    v.maximum = read32(p + 4);
+    v.kickback_bits = read32(p + 8);
+    v.byte_a = p[12];
+    v.byte_b = p[13];
+    v.variation = read32(p + 14);
+    v.field18 = read32(p + 18);
+    memcpy(v.effect, p + 22, sizeof v.effect);
+    *out = v;
+    return NULL;
+}
+
 static int optional_block(walker *w, size_t bytes) {
     uint8_t marker;
     return om_read_bytes(&w->s, &marker, 1) &&

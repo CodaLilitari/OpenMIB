@@ -79,6 +79,37 @@ static int check_file(void) {
     return 0;
 }
 
+static int check_weapon(void) {
+    uint8_t data[55] = {0};
+    data[1] = 20;
+    data[5] = 99;
+    data[11] = 0x80;
+    data[12] = 0x3f;
+    data[13] = 0x42;
+    data[14] = 1;
+    data[17] = 2;
+    data[19] = 3;
+    data[23] = 0xda;
+    data[54] = 0x7e;
+    om_weapon_settings v;
+    unsigned char previous[sizeof v];
+    memset(&v, 0x5a, sizeof v);
+    memcpy(previous, &v, sizeof v);
+    CHECK(om_read_weapon_settings(NULL, sizeof data, 0, &v));
+    CHECK(om_read_weapon_settings(data, sizeof data, 0, NULL));
+    CHECK(om_read_weapon_settings(data, sizeof data, SIZE_MAX, &v));
+    CHECK(om_read_weapon_settings(data, SIZE_MAX, 1, &v));
+    for (size_t n = 0; n < sizeof data; ++n) {
+        CHECK(om_read_weapon_settings(data, n, 1, &v));
+        CHECK(!memcmp(previous, &v, sizeof v));
+    }
+    CHECK(!om_read_weapon_settings(data, sizeof data, 1, &v));
+    CHECK(v.ammo == 20 && v.maximum == 99 && v.kickback_bits == 0x3f800000u);
+    CHECK(v.byte_a == 0x42 && v.byte_b == 1 && v.variation == 0x20000u && v.field18 == 3);
+    CHECK(v.effect[0] == 0xda && v.effect[31] == 0x7e);
+    return 0;
+}
+
 static int check_icon(void) {
     uint8_t data[38] = {0};
     om_icon got;
@@ -105,6 +136,7 @@ static int check_icon(void) {
 
 int main(void) {
     CHECK(!check_icon());
+    CHECK(!check_weapon());
     CHECK(!check_file());
     CHECK(!check_prefix());
     /* A deliberately unaligned ID, one message and an empty exit. One

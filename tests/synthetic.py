@@ -471,6 +471,46 @@ class Sequential(unittest.TestCase):
         a, b = self.walk(self.manager())["second_image"]
         self.assertEqual(self.manager()[a:b], b"\x29" + Layout.obj)
 
+    def test_weapon_settings_and_assignments(self):
+        item = self.effect + self.item_tail
+        head = header("Weapon") + b"\x24"
+        effect = b"DUMMY.DAT".ljust(32, b"\x01")
+        settings = struct.pack("<iiIBBii", 20, 99, 0x3f800000, 1, 0, 2, 3) + effect
+        data = head + item + settings + bytes(100) + b"\x0f" + item
+        row = self.walk(data)
+        start, at, end = len(head), len(head) + len(item), len(data)
+        token = file_trace.fingerprint(effect)
+        self.assertEqual(row["weapons"], [[start, at, end, 20, 99, 0x3f800000, 1, 0, 2, 3, token]])
+        self.assertNotIn("DUMMY.DAT", json.dumps(row))
+        file_trace.check_weapons(data, row)
+        receipt = (f"[openmib-weapon] start={start} at={at} ammo=20 max=99 kick=3f800000"
+                   f" bytes=1,0 variation=2 field=3 effect={token}")
+        done = f"[openmib-files] kind=Weapon start={start} end={end}"
+        log = receipt + "\n" + done
+        self.assertEqual(file_trace.weapon_fields(log, [row], True), 1)
+        opening = f"[openmib-files] header kind=Weapon size={end} key={'f'*16}\n"
+        self.assertEqual(file_trace.weapon_fields(opening + log, [row], True), 1)
+        self.assertIsNone(file_trace.weapon_fields(done, [row], False))
+        self.assertEqual(file_trace.weapon_fields(log.replace("[openmib-files]",
+                         "[openmib] prefix-range id=100"), [row], True), 1)
+        for bad in (done, receipt, done + "\n" + receipt, receipt + "\n" + log,
+                    log.replace("ammo=20", "ammo=21"), log.replace("max=99", "max=98"),
+                    log.replace("bytes=1,0", "bytes=0,1"), log.replace("3f800000", "00000000"),
+                    log.replace("variation=2", "variation=1"), log.replace("field=3", "field=4"),
+                    log.replace(token, "0"*16), log.replace(f"at={at}", f"at={at+1}"),
+                    log.replace(f"end={end}", f"end={end+1}")):
+            with self.assertRaises(ValueError):
+                file_trace.weapon_fields(bad, [row], True)
+        for off in (0, 4, 8, 12, 13, 14, 18, 22, 53):
+            changed = bytearray(data)
+            changed[at+off] ^= 1
+            with self.assertRaises(ValueError):
+                file_trace.check_weapons(changed, row)
+        with self.assertRaises(ValueError):
+            file_trace.check_weapons(data, {**row, "weapons": []})
+        with self.assertRaises(ValueError):
+            file_trace.check_weapons(data, {**row, "ranges": row["ranges"][:-1]})
+
     def test_inventory_icon_assignment(self):
         fields = words(40, 12, 1, 566, 4)
         sprite = bytes(4) + b"NAME.BMP".ljust(13, b"\0") + fields
@@ -974,6 +1014,30 @@ class PlayerTables(unittest.TestCase):
         body[102] = 0
         with self.assertRaises(ValueError):
             player_evidence.read(body, row)
+
+    def test_weapon_declaration_signature(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "test.wpn"
+            text = ("Object 41 TEST\nAmmo 20\nAmmoMax 10\nWeaponEffect Data\\test.dat\n"
+                    "Ammo unlimited\nAttackVariation 2\nTakeable\n")
+            path.write_text(text)
+            index = item_evidence.weapon_catalog({"test.wpn": path})
+            raw = bytearray(320)
+            raw[1:5] = b"TEST"
+            raw[77] = 64
+            raw[141] = 1
+            struct.pack_into("<iifBBii", raw, 160, 20, 10, 0., 1, 0, 2, 3)
+            raw[182:190] = b"TEST.DAT"
+            row = {"weapons": [[1, 160, 320]]}
+            self.assertEqual(item_evidence.compare_weapons(raw, row, index), [(("test.wpn",), True, 1)])
+            for offset in (1, 77, 141, 160, 164, 170, 172, 174, 182):
+                bad = raw.copy()
+                bad[offset] ^= 64
+                with self.assertRaises(ValueError):
+                    item_evidence.compare_weapons(bad, row, index)
+            path.write_text(text + "Ammo 21\n")
+            with self.assertRaises(ValueError):
+                item_evidence.weapon_catalog({"test.wpn": path})
 
     def test_item_icons_by_role(self):
         tokens = ["GameIcon", r"Art\Common\name.bmp", "40", "12", "-3", "18", "1"]

@@ -161,9 +161,10 @@ def read_one(mode, phase, root, edition, original=None, script=None):
     expect(not receipt["timer"] or receipt["mixer"], "timer without mixer")
     lines = text.splitlines()
     outer = [s for s in lines if s.startswith(file_trace.PREFIX)]
-    icons = [s for s in lines if s.startswith(file_trace.ICON)]
-    if icons:
-        receipt["icons"] = sha("\n".join(icons).encode())
+    for key, marker in (("icons", file_trace.ICON), ("weapons", file_trace.WEAPON)):
+        values = [s for s in lines if s.startswith(marker)]
+        if values:
+            receipt[key] = sha("\n".join(values).encode())
     if outer:
         receipt["files"] = sha("\n".join(outer).encode())
     for key, prefix in (("reader", "[openmib]"), ("inputs", "[script] +")):
@@ -200,7 +201,8 @@ def comparison(a, b):
             "same_clock_diagnostic": a["clock"] == b["clock"],
             "same_observations": a["reader"] == b["reader"], "same_copy_totals": same_reads,
             "same_file_observations": (a.get("files") == b.get("files") and
-                                       a.get("icons") == b.get("icons")),
+                                       a.get("icons") == b.get("icons") and
+                                       a.get("weapons") == b.get("weapons")),
             "same_mixer": a.get("mixer") == b.get("mixer"),
             "same_media": a.get("media") == b.get("media"),
             "same_timer": a.get("timer") == b.get("timer"),
@@ -229,7 +231,7 @@ def load_evidence(root, receipts, probe, edition, prepared):
 def repeated_load(a, b):
     """Same lane and input, separate directories. Log paths and diagnostic polls may vary."""
     return (a["clock"]["ticks"] == b["clock"]["ticks"] and a.get("icons") == b.get("icons")
-            and a.get("media") == b.get("media") and all(
+            and a.get("weapons") == b.get("weapons") and a.get("media") == b.get("media") and all(
         a[k] == b[k] for k in ("input_sha256", "frames", "copy", "inputs", "reader", "files", "timer", "mixer")))
 
 
@@ -279,7 +281,8 @@ def run_all(args):
 
 def run_verified(args, plan):
     game = args.game_dir.resolve(strict=True)
-    require_files = args.require_files or args.save_controls or args.require_inventory or args.require_icons
+    require_files = (args.require_files or args.save_controls or args.require_inventory
+                     or args.require_icons or args.require_weapons)
     probe = args.probe.resolve(strict=True)
     scripts = args.scripts.resolve(strict=True)
     hosts = {m: getattr(args, m + "_bin").resolve(strict=True) for m in MODES}
@@ -303,11 +306,12 @@ def run_verified(args, plan):
         result["phases"][phase] = pair
         print(phase, json.dumps(pair["comparison"]), file=sys.stderr, flush=True)
     return validate(result, game, probe, output, hosts, require_files, args.require_mixer or args.require_sync,
-                    args.require_sync, args.save_controls, args.require_inventory, args.require_icons, plan=plan)
+                    args.require_sync, args.save_controls, args.require_inventory, args.require_icons,
+                    require_weapons=args.require_weapons, plan=plan)
 
 
 def recheck(game, probe, edition, output, require_sync=False, require_controls=False,
-            require_inventory=False, require_icons=False):
+            require_inventory=False, require_icons=False, require_weapons=False):
     """Recompute a file-traced run from its artifacts. No hosts or saved JSON are executed."""
     result = {"edition": edition, "hosts": None, "schedules": SCRIPTS, "phases": {}}
     for phase in SCRIPTS:
@@ -316,14 +320,16 @@ def recheck(game, probe, edition, output, require_sync=False, require_controls=F
         result["phases"][phase] = pair
     has_controls = any((output / ("control-from-" + m)).exists() for m in MODES)
     return validate(result, game, probe, output, None, True, require_sync, require_sync,
-                    has_controls or require_controls, require_inventory, require_icons)
+                    has_controls or require_controls, require_inventory, require_icons,
+                    require_weapons=require_weapons)
 
 
 def validate(result, game, probe, output, hosts, require_files, require_mixer, require_sync, save_controls,
-             require_inventory=False, require_icons=False, plan=None):
+             require_inventory=False, require_icons=False, plan=None, require_weapons=False):
     edition = result["edition"]
     receipts = [pair[m] for pair in result["phases"].values() for m in MODES]
-    for key, required in (("files", require_files), ("icons", require_icons), ("mixer", require_mixer),
+    for key, required in (("files", require_files), ("icons", require_icons), ("weapons", require_weapons),
+                          ("mixer", require_mixer),
                           ("timer", require_sync)):
         present = [bool(row.get(key)) for row in receipts]
         expect(all(present) or not (required or any(present)), f"missing or mixed {key} observations")
@@ -343,7 +349,7 @@ def validate(result, game, probe, output, hosts, require_files, require_mixer, r
             save_log = raw.decode("utf8")
         checked = verify.verify(game, probe, traces=paths, require_fields=True, copy_mode=mode,
                                 require_files=require_files, require_inventory=require_inventory,
-                                require_icons=require_icons, save_log=save_log)
+                                require_icons=require_icons, require_weapons=require_weapons, save_log=save_log)
         expect(checked["edition"] == f"retail-{edition}-1.00", "wrong replay edition")
         result[mode + "_traces"] = checked["runtime"]
         if save_log is not None:
@@ -365,7 +371,7 @@ def validate(result, game, probe, output, hosts, require_files, require_mixer, r
                 pair = result["controls"][origin]
                 pair["comparison"]["repeats_cross_load"] = repeated_load(loaded[lane], pair[lane])
             expect(all(bool(pair[m].get(k)) == bool(loaded[m].get(k))
-                       for pair in result["controls"].values() for m in MODES for k in ("files", "icons", "mixer", "timer")),
+                       for pair in result["controls"].values() for m in MODES for k in ("files", "icons", "weapons", "mixer", "timer")),
                    "inconsistent control coverage")
     rows = [phase["comparison"] for phase in result["phases"].values()]
     result["matching_captures"] = sum(r["capture_count"] - len(r["different_images"]) for r in rows)
@@ -388,6 +394,7 @@ def main():
     parser.add_argument("--textures", type=Path, help="test a verified local art pack")
     parser.add_argument("--require-files", action="store_true", help="reject traces without file observations")
     parser.add_argument("--require-inventory", action="store_true", help="require inventory fingerprints")
+    parser.add_argument("--require-weapons", action="store_true", help="require observed weapon settings")
     parser.add_argument("--require-icons", action="store_true", help="require inventory icon assignments")
     parser.add_argument("--require-mixer", action="store_true", help="require clock-driven mixer receipts")
     parser.add_argument("--require-sync", action="store_true",

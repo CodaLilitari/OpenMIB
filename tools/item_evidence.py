@@ -23,9 +23,70 @@ def declarations(path):
         w = raw.partition("#")[0].split()
         if w and w[0].lower() in known:
             key = w[0].lower()
+            if key == "ammo" and len(w) == 2 and w[1].lower() == "unlimited":
+                expect("ammo" in result, "unlimited without numeric ammunition")
+                key = "unlimited"
             expect(key not in result and len(w) >= 2, "unexpected inventory declaration")
             result[key] = w
     return result
+
+
+def weapon_catalog(sources):
+    """Index only text predictions. Matching a path is not proof the compiler used it."""
+    index = {}
+    for name, path in sorted(sources.items()):
+        if not name.endswith((".itm", ".wpn", ".dat")):
+            continue
+        lines = [line.partition("#")[0].split() for line in path.read_text(encoding="latin1").splitlines()]
+        if not any(len(row) > 1 and row[0].lower() == "object" and row[1] == "41" for row in lines):
+            continue
+        values = declarations(path)
+        expect(len(values["object"]) == 3 and values["object"][1] == "41", "invalid weapon declaration")
+        effect = PureWindowsPath(values["weaponeffect"][1]).name
+        kick = float(values["kickback"][1]) if "kickback" in values else 0.
+        # Some sources give a starting count AND an unlimited-ammo flag.
+        # Retain both. One measured declaration even has ammo above maximum.
+        numbers = struct.pack("<iifBi", int(values["ammo"][1]), int(values["ammomax"][1]),
+                              kick, "unlimited" in values, int(values["attackvariation"][1]))
+        takeable = any(row and row[0].lower() == "takeable" for row in lines)
+        signature = (field(values["object"][2], 32), numbers, field(effect, 32), takeable)
+        index.setdefault(signature, []).append(name)
+    return index
+
+
+def compare_weapons(data, row, index):
+    """Check initial loads only. Saved runtime amounts may legitimately differ."""
+    matches = []
+    for a, at, end, *_ in row["weapons"]:
+        expect(0 < a and a+144 <= at and at+54 < end <= len(data), "invalid weapon bounds")
+        flags, = struct.unpack_from("<I", data, a+76)
+        duplicate, = struct.unpack_from("<I", data, a+140)
+        takeable = bool(flags & 64)
+        expect(duplicate == int(takeable), "weapon object flag differs")
+        key = (bytes(data[a:a+32]), bytes(data[at:at+13]+data[at+14:at+18]),
+               bytes(data[at+22:at+54]), takeable)
+        names = index.get(key)
+        expect(names, f"no matching weapon declaration at {at}")
+        matches.append((tuple(names), takeable, data[at+12]))
+    return matches
+
+
+def weapon_summary(records, index, sources):
+    """Keep the three equivalent shotgun inputs visible instead of picking a path."""
+    expect(sum(map(len, index.values())) == 23, "unexpected weapon declaration count")
+    aliases = ("data/common/shotgun.dat", "data/shotgun.itm", "data/shotgun.wpn")
+    multiple = [names for names, _, _ in records if len(names) != 1]
+    expect(multiple == [aliases] and len({sources[k].read_bytes() for k in aliases}) == 1,
+           "unexpected weapon declaration ambiguity")
+    total = len(records)
+    distinct = len({names for names, _, _ in records})
+    takeable = sum(flag for _, flag, _ in records)
+    unlimited = sum(flag for _, _, flag in records)
+    expect((total, distinct, takeable, unlimited) == (66, 18, 41, 15),
+           "unexpected weapon setting distribution")
+    return {"records": total, "declarations": sum(map(len, index.values())),
+            "matched_signatures": distinct, "single_path": total-len(multiple),
+            "equivalent_paths": list(aliases), "takeable": takeable, "unlimited": unlimited}
 
 
 def body(data, row, a, b, script):
