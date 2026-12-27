@@ -148,9 +148,12 @@ def filtered_page(raw):
     return encode_page(image, raw)
 
 
-def add_pages(game, dest, entries):
+def add_pages(game, dest, entries, progress=None):
     folder = child(child(child(game, "Art"), "3D"), "Textures")
-    for name, path in sorted(inventory(folder, {".bmp"}).items()):
+    inputs = inventory(folder, {".bmp"})
+    for i, (name, path) in enumerate(sorted(inputs.items()), 1):
+        if progress and (i == 1 or i % 15 == 0 or i == len(inputs)):
+            progress(f'Checking 3D texture pages ({i}/{len(inputs)})')
         key = PAGES + name
         if "/" in name or key in entries or path.stat().st_size >= 2**21:
             continue
@@ -179,7 +182,8 @@ def layer_catalog(game, region, folder, probe):
     data = level.read_bytes()
     require(sha(data) == EDITIONS[region]["files"].get("data/" + folder + ".mib"),
             f"unrecognized level: {folder}")
-    shots = json.loads(subprocess.check_output([probe, "--layers"], input=data, timeout=25))
+    shots = json.loads(subprocess.check_output([probe, "--layers"], input=data, timeout=25,
+                                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)))
     catalog, masks = {}, {}
     for shot in shots:
         cels, frames, items = {}, [], []
@@ -336,7 +340,7 @@ def composite(source, incoming, backdrop, x, y):
     return paste(backdrop[:split], 1, original) + paste(backdrop[split:], 2, hd)
 
 
-def build(game, incoming, output, probe=None, auto_pages=False):
+def build(game, incoming, output, probe=None, auto_pages=False, *, progress=None):
     region = edition(game)
     require(incoming or auto_pages, "supply custom artwork or use --auto-pages")
     inputs = inventory(child(incoming, "Art"), {".bmp", ".png"}) if incoming else {}
@@ -404,7 +408,7 @@ def build(game, incoming, output, probe=None, auto_pages=False):
                 target.write_bytes(data)
                 row.update(foregrounds=hashes, reserved=boxes, sha256=sha(data))
     if auto_pages:
-        add_pages(game, dest, entries)
+        add_pages(game, dest, entries, progress)
     return finish(dest, region, "textures", entries)
 
 

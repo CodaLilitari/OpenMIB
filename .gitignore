@@ -13,6 +13,10 @@
 !/.recomp.json
 !/data/editions.json
 !/data/demo.json
+!/data/setup.json
+!/Setup.pyw
+!/OpenMIB.cmd
+!/launcher/Bootstrap.cs
 !/.github/workflows/ci.yml
 /build*/
 /game/

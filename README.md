@@ -1,12 +1,24 @@
 # OpenMIB
 
-OpenMIB is a native C11 research project for the Windows PC data formats of *Men in Black: The Game* (1997). Its first tool, **openmib-probe**, reads an owner's local file and prints a JSON index. It needs no game executable to read a level.
+OpenMIB is a work-in-progress native C11 port and preservation project for *Men in Black: The Game* (1997). The **Windows launcher** builds a playable hybrid from your own UK English or Italian PC 1.00 disc. The standalone **openmib-probe** tool can read a level and print a JSON index without the game executable.
 
-**Current scope** — the C reader follows [all six compiled file types](docs/file-walk.md) from their headers to the last byte. It reads the player and level tables, the [scene objects](docs/scene-objects.md), the [shot bodies](docs/shot-layout.md), [entry positions, lights and level footers](docs/scene-layout.md). It also reads the [Arctic saves from the test route](docs/replay-audio.md). Some fields remain opaque.
+## Play on Windows
 
-The [native buffered copy](docs/native-reads.md) and [typed icon and weapon transfers](docs/inventory-reads.md) run inside a separate Linux reference build. The [replay controls](docs/replay-audio.md) isolate a timing difference that changed saved sound state even when every sampled frame matched. The reference still supplies gameplay, scripts, 3D rendering, playback and save writing. There is no standalone player yet.
+1. [Download the source ZIP](https://github.com/CodaLilitari/OpenMIB/archive/refs/heads/main.zip), extract it and open **OpenMIB.cmd**. Or use the **OpenMIB-Windows-x64** artifact from a [successful main build](https://github.com/CodaLilitari/OpenMIB/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess) and open **OpenMIB.exe**.
+2. Select your original disc folder, ISO, IMG, BIN, CUE or ZIP. Choose **Original** or **Enhanced**, then **Set up OpenMIB**. The first run verifies the disc, builds the player locally and tests the movie and menu path. Allow several minutes and 4 GiB of free space.
+3. Use **Play** on later runs. **Manage packs** rebuilds selected packs from the verified game files and accepts custom art and locally mastered audio. Each edition has its own saves.
 
-**[Optional picture and sound enhancements](docs/media.md)** work in a locally linked Linux reference host. Try 2× final image filtering with an optional shadow lift, automatic 2× texture pages, custom replacements and backdrops, 4× movie scaling at the original timing, or 48 kHz audio. Each is opt-in. The [recomp tracker manifest](.recomp.json) describes this project as a port in progress.
+**[Windows setup guide](docs/setup.md)** · [HD options](docs/media.md) · [Optional audio restoration](docs/restoration.md) · [Research handoff](docs/handoff.md)
+
+The repository and Windows artifact include recipes. They contain no game assets, upscaled replacements, generated game code or model weights. The first run asks before downloading the pinned development tools. [Offline preparation](docs/setup.md#build-a-launcher-or-prepare-offline) is also available.
+
+## What runs natively
+
+**Current scope** — the C reader follows [all six compiled file types](docs/file-walk.md) from their headers to the last byte. It reads the player and level tables, the [scene objects](docs/scene-objects.md), the [shot bodies](docs/shot-layout.md), [entry positions, lights and level footers](docs/scene-layout.md). It also reads the [Arctic](docs/replay-audio.md) and [New York](docs/new-york.md) saves from the measured routes. Some fields remain opaque.
+
+The [native buffered copy](docs/native-reads.md) and [typed icon and weapon transfers](docs/inventory-reads.md) run in the Windows player and a separate Linux reference build. The [replay controls](docs/replay-audio.md) isolate a timing difference that changed saved sound state even when every sampled frame matched. The reference still supplies gameplay, scripts, 3D rendering, playback and save writing. The standalone native engine is incomplete.
+
+**[Optional picture and sound enhancements](docs/media.md)** work on Windows and in the locally linked Linux reference host. Try 2× final image filtering with an optional shadow lift, automatic 2× texture pages, custom replacements and backdrops, 4× movie scaling at the original timing, or 48 kHz audio. Each is opt-in. The [recomp tracker manifest](.recomp.json) describes this project as a port in progress.
 
 [OpenDemolition's roadmap](https://github.com/CodaLilitari/OpenDemolition/blob/main/docs/roadmap.md) supplies the working method. Keep the existing recompilation separate as a reference. Establish one small, observable behavior at a time, write portable native code and compare it against the reference. Keep retail inputs and generated code out of this tree.
 
@@ -84,12 +96,14 @@ The two routes matched **228 icon assignments** in each edition and copy mode. T
 
 The [second substitution](docs/inventory-reads.md) handled **2,616 field reads** directly per edition over both routes, save and reload. All 32 capture pairs, mixed PCM, timer events and save hashes matched. The optional media host can also use these reads during ordinary play.
 
+A [controlled pistol test](docs/new-york.md) found the first ammunition field at **20** in the control save and **19** after one shot. A fresh instance of the other build loaded the result. Across two repeats, each edition reproduced 22 capture pairs per repeat and all the saved bytes for each input.
+
 In the original buffered copy experiment, each edition exercised **1,786,938 buffered reads** across the two routes. In the shadow build the reference performed every read while OpenMIB checked the output. The hybrid ran the native implementation on every eligible call. Both recorded zero fallbacks and zero detected differences. The [test report](docs/native-reads.md) separates these results from checks on captures and saved games.
 
 Read the [format notes](docs/format.md) for the exact assumptions and [handoff](docs/handoff.md) for coverage and next work.
 
 ## Provenance
 
-Andrei Kiralv initiated OpenMIB. Coda (Codex Lily) wrote this native reader, tests and comparison tools. **Vespera** developed the separate [mib-recomp](https://github.com/CodaLilitari/mib-recomp) project, documented the Italian development material and recovered the reference symbols used for the optional instrumentation. That reference uses [pcrecomp](https://github.com/sp00nznet/pcrecomp) by sp00nz. Neither dependency is linked into this reader.
+Andrei Kiralv initiated OpenMIB. Coda (Codex Lily) wrote this native reader, tests and comparison tools. **Vespera** developed the separate [mib-recomp](https://github.com/CodaLilitari/mib-recomp) project, documented the Italian development material and recovered the reference symbols used for the optional instrumentation. That reference uses [pcrecomp](https://github.com/sp00nznet/pcrecomp) by sp00nz. The Windows and Linux hybrid players use both projects. The standalone reader is independent. The local setup and pack workflow follows the example of [OpenMKSF](https://github.com/CodaLilitari/OpenMKSF/blob/main/docs/windows-launcher.md).
 
 The original game was developed by Gigawatt Studios. The PC editions examined here were published by Gremlin Interactive and use Criterion RenderWare. This independent project includes no game data, game code, generated lift or script text. No distribution license has been selected for the project.

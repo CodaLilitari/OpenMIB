@@ -26,6 +26,9 @@ if(BUILD_TESTING)
   add_test(NAME media-packs COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_media.py" -v)
   set_tests_properties(media-packs PROPERTIES TIMEOUT 60)
+  add_test(NAME disc-setup COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_setup.py" -v)
+  set_tests_properties(disc-setup PROPERTIES TIMEOUT 45)
   add_executable(media-check tests/media.c)
   target_link_libraries(media-check PRIVATE openmib)
   set_target_properties(media-check PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)

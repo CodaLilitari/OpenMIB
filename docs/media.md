@@ -1,10 +1,10 @@
 # Optional picture, texture, sound and movie enhancements
 
-These tools run with a local copy of the **Italian or UK English PC 1.00** edition. The C11 picture, movie and mix routines build on Windows and Linux. The playable integration is a separate **Linux x86-64 host** linked against an owner's existing FFmpeg-enabled [reference build](reference.md). This includes Ubuntu under WSL with a working display and audio server. The native reader remains independent. OpenMIB still needs the reference for gameplay, the original 3D renderer, timing and saves.
+These tools run with a local copy of the **Italian or UK English PC 1.00** edition. The C11 picture, movie and mix routines build on Windows and Linux. For **Windows x64**, use the [disc setup and player](setup.md). For **Linux x86-64**, the commands below link an owner's local FFmpeg-enabled [reference build](reference.md). This includes Ubuntu under WSL with a working display and audio server. The native reader remains independent. OpenMIB still needs the reference for gameplay, the original 3D renderer, timing and saves.
 
-The checkout contains tools and synthetic tests. Supply your own installation, disc, reference objects and optional artwork. Keep all binaries, packs, scaled images, diagnostic frames and audio outside Git. Even a pack compiled from original fan art can contain original palettes, reference pixels or foregrounds from a disc.
+The checkout contains tools and synthetic tests. The Windows launcher prepares the reference locally from your disc. On Linux supply your own installation, disc, reference objects and optional artwork. Keep all binaries, packs, scaled images, diagnostic frames and audio outside Git. Even a pack compiled from original fan art can contain original palettes, reference pixels or foregrounds from a disc.
 
-## Getting started
+## Getting started on Linux
 
 The [reference guide](reference.md) defines the paths and pinned revisions. Use the matching edition's external generated directory containing `mib_build.h` for `GEN` and the matching `build-linux/obj` for `OBJ`. `REF` is the separate reference source checkout. `GAME` should be an installation with `MiB.exe`, `RWL21.DLL` and `RWDL8D21.DLL` together, plus `Audio`, `Art`, `Data`, `MIB.bin`, the palette and settings. `DISC` is that edition's disc root containing `Movies`. When the only DLLs are in the disc's `Program DLLs`, the guest can fail during driver selection after the opening movies.
 
@@ -34,7 +34,7 @@ Use `--scale 2` or a larger display at 4:3 to see all the new pixels. The host r
 
 ## Make an optional sound bank
 
-The launcher and verifier use the Python standard library. For the optional pack builders, create a virtual environment outside all checkouts. Use Python 3.10 or newer and compatible wheels.
+The Linux command-line player and verifier use the Python standard library. For the optional pack builders, create a virtual environment outside all checkouts. Use Python 3.10 or newer and compatible wheels.
 
 ```bash
 python3 -m venv "$OUT/env"
@@ -52,7 +52,9 @@ On the two measured PC discs the shorter curve improved ten files per edition. T
 
 For a separately mastered clip, pass `--masters DIR` to `hd_audio.py`. The optional file is `<sha256-of-entire-source-wav>.wav`, mono or stereo to match the original, PCM16 at 48 kHz with the exact output frame count. Source loop metadata wins. An unchanged integer master is never dithered twice. Missing masters use SoXR. Replacing a recording with a same-duration master remains an editorial choice. Listen to the result. Resampling alone cannot recover lost frequencies.
 
-The two discs contain **896** and **903** WAVs. Only 208 of 861 common paths have byte-identical contents. Keep language banks separate. Some Italian installations lack the disc-only `Audio/BBBBBB.wav`. This is the only allowed missing source. The reader accepts the four measured outer RIFF size overcounts of 12, 14, 66 or 78 bytes on retail input only. The inner chunks must still fit. The builder logs each correction and the Italian sample loop whose end extends past the available PCM.
+The [optional restoration recipe](restoration.md) can supply hash-keyed masters for eligible voices and effects. Windows **Local masters** and the command-line `--masters` option both use the same bank builder.
+
+The two discs contain **896** and **903** WAVs. Only 208 of 861 common paths have byte-identical contents. Keep language banks separate. Some Italian installations lack the disc-only `Audio/BBBBBB.wav`. That exception is for the older command-line player. The Windows setup and pack recipes require the complete disc. The reader accepts the four measured outer RIFF size overcounts of 12, 14, 66 or 78 bytes on retail input only. The inner chunks must still fit. The builder logs each correction and the Italian sample loop whose end extends past the available PCM.
 
 ## Filter the original 3D pages
 
@@ -94,6 +96,7 @@ Use `--probe` for animation layers and foreground protection. OpenMIB reads the 
 An external scene pair holds losslessly compressed BGRA pixels and optional masks, plus a 32×24 recognition grid. The host reads the grid at startup and decodes matches on demand. Four decoded scenes stay cached. It requires at least 55% agreement and a five percentage-point lead over other candidates, with a minimum number of nonblack points and color transitions. Ambiguous scenes fall back to the base presentation. The plan permits 1,024 scene pairs and 4,096 other assets combined. Keep packs unchanged during play.
 
 The inspected installations each yielded **1,180 candidates**. Both include 269 eligible square pages. The Italian layout has 234 full-size images and 677 opaque layers. English has 233 and 678. Existing 256-square pages, tall strips, arbitrary sprites and ambiguous positions are outside this first replacement path. Candidate counts say which inputs the compiler accepts structurally. Only a gameplay observation proves an image was actually used.
+
 ## Why the movie clock matters
 
 The two editions share a 320×240 movie format. A single decoded frame can last several intervals. On the Italian disc the opening Amazon clip in one route decodes to 749 frames. The UK clip decodes to 605, yet both cover 749 intervals. Treating a missing frame as a cut would accelerate the picture. The movie scaler uses clamped separable cubic interpolation in space and retains the original time stamps. It holds the final picture to the end of the stream, including a measured tail of 32 intervals in one case. The skip and test timeout still take precedence. No motion interpolation or intermediate movie files are needed.
@@ -126,4 +129,6 @@ Build two hosts from the same inputs by adding `--compare fixed-sync-shadow` and
 * With seven test replacements, the detail filter and a full SoXR bank, both editions reproduced all 32 paired captures, both save exchanges and both same-input reload controls. The 482,345-byte save in each edition also retained its [original SHA-256](replay-audio.md). The four Italian control phases reached full scale on 228 samples in total, compared with zero at 48 kHz. The UK run had zero in both cases. Each count refers to one host per phase.
 * The [replay checks](replay-audio.md) compare two buffered read implementations within the same presentation settings. Save digests can then be compared with the original settings. Sample fingerprints cover the output of the game mixer. They do not capture playback at the speakers.
 
-For no enhancements use a fresh save directory and omit the media flags. New media packs have no effect on the original game files or a separate reference executable.
+* The final local master banks and all 269 filtered pages per edition also passed the 32-pair replay with Detail, typed transfers, synchronized mixer and save controls. Each edition passed an additional Windows movie, menu, combat, [save and reload test](new-york.md) with the same choices. The Windows tests used dummy audio and video devices. No retail bytes or generated packs ship in the build.
+
+On Windows choose **Original** to switch off enhancements. On Linux use a fresh save directory and omit the media flags. New media packs have no effect on the original game files or a separate reference executable.

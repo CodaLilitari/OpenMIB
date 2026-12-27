@@ -44,6 +44,14 @@ fi
 if [[ -n $inventory ]]; then
     extra+=(-DOM_INVENTORY "$root/tools/inventory_bridge.c" "$root/src/inventory.c")
 fi
+# Only the DirectSound object may read the test counter. The screen pacing
+# loop must keep using real elapsed time or it can wait forever.
+cursor_obj=
+if [[ $mode == fixed-sync-* ]]; then
+    cursor_obj=$(mktemp "${TMPDIR:-/tmp}/openmib-dsound.XXXXXXXX")
+    trap 'rm -f -- "$cursor_obj"' EXIT
+    extra+=(-DOM_TEST_CURSOR)
+fi
 objects=()
 for object in "$obj"/{hle_,gen_,runtime_}*.o; do
     case ${object##*/} in
@@ -51,6 +59,11 @@ for object in "$obj"/{hle_,gen_,runtime_}*.o; do
             if [[ -n $media ]]; then object="$media/${object##*/}"; fi
             ;;
     esac
+    if [[ -n $cursor_obj && ${object##*/} == hle_dsound.o ]]; then
+        objcopy --redefine-sym SDL_GetPerformanceCounter=om_replay_counter \
+                --redefine-sym SDL_GetPerformanceFrequency=om_replay_frequency "$object" "$cursor_obj"
+        object=$cursor_obj
+    fi
     objects+=("$object")
 done
 if [[ -n $media ]]; then

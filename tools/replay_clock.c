@@ -69,6 +69,22 @@ static uint64_t ticks;
 static _Atomic uint64_t elapsed;
 static uint64_t order = UINT64_C(14695981039346656037);
 
+#ifdef OM_TEST_CURSOR
+/* DirectSound interpolates between mixer callbacks when the guest asks for
+   a play cursor. Sample the existing nanosecond timeline without advancing
+   it. Only the local copy of hle_dsound.o links to these symbols. */
+static _Atomic uint64_t cursor_samples, cursor_queries;
+uint64_t om_replay_counter(void) {
+    ++cursor_samples;
+    return UINT64_C(3600000000000) + elapsed;
+}
+
+uint64_t om_replay_frequency(void) {
+    ++cursor_queries;
+    return UINT64_C(1000000000);
+}
+#endif
+
 __attribute__((constructor)) static void setup(void) {
     const char *arg = getenv("OM_CLOCK_STEP_US");
     char *end = NULL;
@@ -145,6 +161,11 @@ int om_clock_finish(void) {
 #endif
 #ifdef OM_TEST_TIMER
     if (!om_timer_finish()) return 0;
+#endif
+#ifdef OM_TEST_CURSOR
+    if (!cursor_samples || cursor_queries > cursor_samples) return 0;
+    fprintf(stderr, "[openmib-cursor] samples=%" PRIu64 " queries=%" PRIu64 "\n",
+            (uint64_t)cursor_samples, (uint64_t)cursor_queries);
 #endif
     fprintf(stderr, "[openmib-clock] step_us=%" PRIu64 " samples=%" PRIu64
             " order=%016" PRIx64 " ticks=%" PRIu64 " seeded=%" PRIu32 "\n",

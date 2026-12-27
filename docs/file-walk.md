@@ -28,6 +28,10 @@ All offsets below are zero-based. A range includes its start and excludes its en
 
 The reader follows the [scene objects](scene-objects.md), entry transforms, [shot bodies](shot-layout.md), lights and [26-byte footer](scene-layout.md). It requires the start shot to occur in the level. The six compiled file types also include untagged standalone shots and players, tagged inventory items and weapons, and the manager with its movie and font lists, images, palette and five effects. [Test saves](replay-audio.md) have a separate 1.00 header and variable sound lists.
 
+## A saved sound can span the next 106 bytes
+
+The [Arctic and New York save tests](replay-audio.md#what-the-reader-checks) exercise different first-list entries in `SoundMgr`. After the `0x1f` tag, zero ends the record. One adds a 36-byte `Sound` return and 70 bytes of fields. The forward reader and independent save checker both follow this flag. In the [New York route](new-york.md) the entire manager spans offsets 99,300 through 99,421 inclusive. The compiled levels still require three zero counts.
+
 ## Why the demo starts 305 bytes later
 
 | New York measurement | Demo | Retail | Demo minus retail |

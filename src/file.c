@@ -45,8 +45,8 @@ static const char *manager(walker *w, om_file_layout *r) {
 }
 
 /* Save files from the fixed-step test have three counted audio lists.
-   All compiled levels have three zero counts at this position. Keep
-   subrecords inside the one observed SoundMgr interval. */
+   All compiled levels have three zero counts at this position. A populated
+   slot calls the separate Sound reader before its remaining fields. */
 static int sound_state(walker *w, int saved) {
     size_t start = w->s.position;
     for (unsigned j = 0; j < 3; ++j) {
@@ -54,7 +54,17 @@ static int sound_state(walker *w, int saved) {
         if (!count(w, &n, j ? 55 : 2) || (!saved && n)) return 0;
         for (uint32_t i = 0; i < n; ++i) {
             if (!j) {
-                if (!tag(w, 0x1f) || !tag(w, 0)) return 0;
+                /* Empty slots stop at the flag. New York saves also
+                   contain a populated slot with 12 more transfers. */
+                uint8_t populated;
+                if (!tag(w, 0x1f) || !om_read_bytes(&w->s, &populated, 1) ||
+                    populated > 1) return 0;
+                if (populated) {
+                    size_t sound = w->s.position;
+                    if (!skip(w, 32 + 4)) return 0;
+                    finish(w, "Sound", sound);
+                    if (!skip(w, 1 + 3*4 + 32 + 3*4 + 13)) return 0;
+                }
             } else if (!tag(w, 0x1d) || !skip(w, 54)) return 0;
         }
     }

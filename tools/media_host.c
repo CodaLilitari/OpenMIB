@@ -1,4 +1,4 @@
-/* Linux-only adapter for an owner's separate reference build. No guest patches. */
+/* Media adapter for an owner's separate reference build. No guest patches. */
 #define _GNU_SOURCE
 #include "media_host.h"
 #include "openmib_media.h"
@@ -11,6 +11,43 @@
 #include <zlib.h>
 #include <sys/stat.h>
 #include <unistd.h>
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <io.h>
+/* Use an ordinary binary file handle. Refuse linked replacement files
+   even if the path changes after the Python verifier has checked it. */
+static int scene_open(const char *path) {
+    wchar_t wide[1024];
+    if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide, 1024)) return -1;
+    HANDLE h = CreateFileW(wide, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING,
+                           FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+    if (h == INVALID_HANDLE_VALUE) return -1;
+    BY_HANDLE_FILE_INFORMATION info;
+    int fd = -1;
+    if (GetFileType(h) == FILE_TYPE_DISK && GetFileInformationByHandle(h, &info) &&
+        !(info.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY)))
+        fd = _open_osfhandle((intptr_t)h, _O_RDONLY | _O_BINARY | _O_NOINHERIT);
+    if (fd < 0) CloseHandle(h);
+    return fd;
+}
+
+static int scene_path(const char *s) {
+    return ((s[0] >= 'A' && s[0] <= 'Z') || (s[0] >= 'a' && s[0] <= 'z')) &&
+           s[1] == ':' && (s[2] == '/' || s[2] == '\\');
+}
+
+/* A scene descriptor belongs to one read_scene invocation. */
+static ssize_t read_at(int fd, void *data, size_t bytes, off_t offset) {
+    if (_lseeki64(fd, offset, SEEK_SET) != offset || bytes > (33u << 20)) return -1;
+    return _read(fd, data, (unsigned)bytes);
+}
+#else
+#define scene_open(path) open((path), O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+#define scene_path(s) ((s)[0] == '/')
+#define read_at pread
+#endif
 
 enum { MAX_FILES = 4096, MAX_SCENES = 1024 };
 struct asset {
@@ -60,13 +97,13 @@ static size_t next_slot;
 static int read_scene(struct scene *s, struct cached *output) {
     struct scene_header header;
     struct stat st;
-    int fd = open(s->file.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    int fd = scene_open(s->file.path);
     if (fd < 0) return 0;
     int ok = 0;
     uint8_t *block = NULL;
     uint32_t *pixels = NULL;
     if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size <= (off_t)sizeof header ||
-        st.st_size > (33 << 20) || pread(fd, &header, sizeof header, 0) != (ssize_t)sizeof header ||
+        st.st_size > (33 << 20) || read_at(fd, &header, sizeof header, 0) != (ssize_t)sizeof header ||
         memcmp(header.magic, "OMPAIR1", 8) || header.bytes < PAIR_BYTES ||
         header.bytes > (32u << 20) || header.bytes % 4) goto done;
     if (!output) {
@@ -78,7 +115,7 @@ static int read_scene(struct scene *s, struct cached *output) {
     block = malloc(packed);
     pixels = malloc(header.bytes);
     if (!block || !pixels ||
-        pread(fd, block, packed, sizeof header) != (ssize_t)packed) goto done;
+        read_at(fd, block, packed, sizeof header) != (ssize_t)packed) goto done;
     uLongf bytes = header.bytes;
     uLong consumed = packed;
     if (uncompress2((Bytef *)pixels, &bytes, block, &consumed) != Z_OK ||
@@ -128,7 +165,7 @@ static int read_plan(FILE *file) {
         if (!eol) return 0;
         *eol = 0;
         if (sscanf(line, "%9s\t%239s\t%1023[^\t\r\n]%c", kind, asset.key, asset.path, &trailing) != 3 ||
-            asset.path[0] != '/' || strstr(asset.key, "..") || strchr(asset.key, '\\')) return 0;
+            !scene_path(asset.path) || strstr(asset.key, "..") || strchr(asset.key, '\\')) return 0;
         if (!strcmp(kind, "scene")) {
             if (nscenes == MAX_SCENES || strncmp(asset.key, "art/", 4)) return 0;
             scenes[nscenes].file = asset;
@@ -277,6 +314,19 @@ int __wrap_main(int argc, char **argv) {
         puts("OpenMIB 1 " OM_REGION);
         return 0;
     }
+#ifdef _WIN32
+    if (argc == 4 && !strcmp(argv[1], "--openmib-save-path")) {
+        extern void hle_set_drive(char, const char *);
+        extern void hle_set_overlay(const char *, const char *);
+        extern int hle_host_path_for_write(const char *, char *, size_t, int);
+        char path[1024] = {0};
+        hle_set_drive('C', argv[2]);
+        hle_set_overlay(argv[2], argv[3]);
+        hle_host_path_for_write("C:\\SAVES\\Save0000.MiB", path, sizeof path, 0);
+        puts(path);
+        return 0;
+    }
+#endif
     const char *config = getenv("OPENMIB_MEDIA");
     if (config && *config) {
         FILE *file = fopen(config, "r");

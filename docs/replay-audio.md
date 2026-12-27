@@ -14,18 +14,20 @@ Four more Italian save runs, in shadow, native, native, shadow order, wrote 482,
 
 | In order | Count | Bytes per record | Observed prefix |
 | --- | --- | ---: | --- |
-| First list | Little-endian u32 | 2 | `1f 00` |
+| First list | Little-endian u32 | 2 empty or 108 populated | `1f 00` or `1f 01` |
 | Second list | Little-endian u32 | 55 | `1d` |
 | Third list | Little-endian u32 | 55 | `1d` |
 
-All three counts are zero in the compiled levels. For the reload test use the script's Arctic save, shot 1211. The reference opens the slot twice for previews before the full read. At the full read the checker matches 199 file ranges outside the scene and shot readers, 15 scene returns, 503 object ranges and 199 transform and light ranges. Including three standalone startup shots, it checks 46 shot bodies and 1,611 nested shot ranges. The 61 earlier file ranges are checked separately. Only this save path and the observed framing have been tested. OpenMIB has no save writer.
+All three counts are zero in the compiled levels. For the reload test use the script's Arctic save, shot 1211. The reference opens the slot twice for previews before the full read. At the full read the checker matches 199 file ranges outside the scene and shot readers, 15 scene returns, 503 object ranges and 199 transform and light ranges. Including three standalone startup shots, it checks 46 shot bodies and 1,611 nested shot ranges. The 61 earlier file ranges are checked separately. The [New York test](new-york.md) adds a populated slot and a second measured save path. OpenMIB has no independent save writer.
 
-## Two controlled changes
+## Timing controls
 
 1. **Drive the mixer from the fixed clock.** In `fixed-mix-shadow` and `fixed-mix-native`, the [test adapter](../tools/replay_audio.c) keeps SDL's dummy device paused. It calls the reference's own output callback once per 1,024 stereo frames at 44,100 Hz and discards the samples. Each Italian save ran 1,348 blocks over 626,111 counted ticks. Four trials still produced three different count triples, (3,1,1), (3,2,1), (1,0,1) and (3,2,1). Two further instrumented runs of the same shadow host counted 39 and 38 multimedia callbacks by the time it saved the sound state.
 2. **Drive the observed periodic callback as well.** In `fixed-sync-shadow` and `fixed-sync-native`, the [timer adapter](../tools/replay_timer.c) also schedules the one observed 250 ms periodic WinMM request on the main thread. The first clock read after each start sets the epoch. The host calls the reference's guest function at 0x0041E9A0 (Italian) or 0x0041E990 (English). Clock reads during that callback cannot advance the schedule. The startup timer test still exercises the callback. Unsupported configurations fail. Four more Italian saves agreed byte for byte. Each had five timer starts, 139 callbacks and counts (1,0,1).
 
-Both experiments are opt-in Linux test links. They leave the installed reference, guest files and ordinary-speed builds alone. Thread ordering and callback delivery here are experimental choices. This is a repeatability check for sampled images, cursor movements and saved state. It says nothing about audible output.
+3. **Use the same clock for DirectSound cursor interpolation.** A [New York save difference](new-york.md#one-byte-the-clocks-missed) persisted after the first two controls. New `fixed-sync` builds use GNU objcopy on a temporary DirectSound object so its two SDL performance calls sample the existing test time. The output includes `[openmib-cursor]`. Total counter samples must equal mixer blocks plus cursor queries. Screen pacing keeps real time.
+
+These experiments are opt-in Linux test links. They leave the installed reference, guest files and ordinary-speed builds alone. Thread ordering and callback delivery here are experimental choices. This is a repeatability check for sampled images, cursor movements and saved state. It says nothing about audible output.
 
 ### Checking the mix
 

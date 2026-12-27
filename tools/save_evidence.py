@@ -23,11 +23,21 @@ def audio_lists(data, start, end):
         count = word(data, pos)
         pos += 4
         expect(count <= (end-pos)//width, "short sound manager list")
-        stop = pos + width*count
-        expect(all(data[i] == tag and (width != 2 or data[i+1] == 0)
-                   for i in range(pos, stop, width)), "unexpected sound record")
-        result.append({"records": count, "width": width, "sha256": verify.digest(data[pos:stop])})
-        pos = stop
+        first, extended = pos, 0
+        for _ in range(count):
+            expect(end-pos >= width and data[pos] == tag, "unexpected sound record")
+            pos += width
+            if tag == 31:
+                flag = data[pos-1]
+                expect(flag in (0, 1), "unexpected sound slot flag")
+                if flag:
+                    expect(end-pos >= 106, "short populated sound slot")
+                    extended += 1
+                    pos += 106
+        item = {"records": count, "width": width, "sha256": verify.digest(data[first:pos])}
+        if extended:
+            item.update(width=108 if count == extended else None, extended=extended, bytes=pos-first)
+        result.append(item)
     expect(pos == end, "trailing sound manager bytes")
     return result
 

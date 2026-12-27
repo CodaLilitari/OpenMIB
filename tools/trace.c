@@ -1,4 +1,4 @@
-/* Optional Linux observer only. Link to the external lifted reference.
+/* Optional observer for Linux or Windows. Link to the external lifted reference.
    Guest layout applies to the two pinned x86 PC editions. Only an
    explicit OM_INVENTORY build can redirect selected field calls. */
 #include <errno.h>
@@ -50,9 +50,16 @@ static uint64_t fingerprint(const uint8_t *payload, size_t n) {
 }
 #endif
 
-extern ssize_t __real_read(int, void *, size_t);
-ssize_t __wrap_read(int fd, void *dest, size_t count) {
-    ssize_t n = __real_read(fd, dest, count);
+#if defined(_WIN32)
+typedef int read_result;
+typedef unsigned int read_length;
+#else
+typedef ssize_t read_result;
+typedef size_t read_length;
+#endif
+extern read_result __real_read(int, void *, read_length);
+read_result __wrap_read(int fd, void *dest, read_length count) {
+    read_result n = __real_read(fd, dest, count);
     int saved = errno;
     off_t end = n > 0 ? lseek(fd, 0, SEEK_CUR) : -1;
 #if defined(OM_FILES) && !defined(OM_PLAY_READS)

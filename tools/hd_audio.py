@@ -221,12 +221,14 @@ def read_clip(path):
     return path.read_bytes()
 
 
-def build(game, output, masters=None):
+def build(game, output, masters=None, *, progress=None):
     region = edition(game)
     sources = inventory(child(game, "Audio"), {".wav"})
     dest = begin(output, game, *([masters] if masters else []))
     entries = {}
-    for rel, path in sources.items():
+    for i, (rel, path) in enumerate(sources.items(), 1):
+        if progress and (i == 1 or i % 25 == 0 or i == len(sources)):
+            progress(f'Preparing 48 kHz sound ({i}/{len(sources)})')
         key = "audio/" + rel
         try:
             raw = read_clip(path)

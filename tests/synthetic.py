@@ -415,6 +415,39 @@ class Sequential(unittest.TestCase):
             n = 12 + 2*counts[0] + 55*sum(counts[1:])
             self.assertEqual(layout_evidence.parts(row, "SoundMgr"), [(end-n, end)])
 
+    def test_populated_sound_slots(self):
+        base = self.save(0, 1, 0)
+        p, end = layout_evidence.parts(self.walk(base), "SoundMgr")[0]
+        # The extended form has 12 transfers after the flag. Include
+        # misleading markers in each payload to catch delimiter scans.
+        body = bytes([31, 0, 29, 1]) * 26 + bytes(2)
+        slot = b"\x1f\x01" + body
+        for forms in ((slot,), (slot, b"\x1f\0"), (b"\x1f\0", slot, slot)):
+            data = base[:p] + words(len(forms)) + b"".join(forms) + base[p+4:]
+            row, info = save_evidence.inspect(PROBE, data)
+            used = sum(len(f) for f in forms)
+            self.assertEqual(info["sound_manager"], [p, end+used])
+            self.assertEqual(info["lists"][0], {
+                "records": len(forms), "width": 108 if len(forms) == forms.count(slot) else None,
+                "extended": forms.count(slot), "bytes": used, "sha256": verify.digest(b"".join(forms))})
+            self.assertEqual(info["lists"][1]["records"], 1)
+            self.assertEqual(row["tables"]["palette"], end+used+9)
+            pos, expected = p+4, []
+            for form in forms:
+                if form == slot:
+                    expected.append((pos+2, pos+38))
+                pos += len(form)
+            self.assertEqual(layout_evidence.parts(row, "Sound", p, end+used), expected)
+        for bad in [b"\x1f\x02"+body, b"\x1e\x01"+body, slot[:-1], b"\x1f\x01", b"\x1f"]:
+            part = words(1) + bad + base[p+4:end]
+            with self.assertRaises(ValueError):
+                self.walk(base[:p] + part + base[end:])
+            with self.assertRaises(ValueError):
+                save_evidence.audio_lists(part, 0, len(part))
+        for n in (1, 2, 32, 98, 107):
+            with self.assertRaises(ValueError):
+                self.walk(base[:p] + words(1) + slot[:n])
+
     def test_save_rejects_unsupported_framing(self):
         raw = self.save()
         p = self.walk(self.level())["tables"]["palette"] - 21

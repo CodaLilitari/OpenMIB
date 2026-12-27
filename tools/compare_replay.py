@@ -22,6 +22,11 @@ SCRIPTS = {
     "part1": "27103b2cd0c6b3260b324417e5e90d00008d8f339f080985bd2242d70a8ed73a",
     "part2": "1c229c173b881187aa78b5ed7d124ca1ea68844adc0d1cd6ae04069c16bc69fd",
 }
+# Additional paired New York experiment, outside the four reference schedules.
+ACTIONS = {
+    "ny_idle": "2cf1ca4900848cf17f51f0484709508d649ff38b5f5096dffe62602225e3aedd",
+    "ny_fire": "5b0734413f86ce3b33eb001a8b82261e7a0af76656f4b41cfa28c77e9296691d",
+}
 MODES = ("shadow", "native")
 
 
@@ -61,8 +66,9 @@ def media_receipt(text, edition):
 def mixer(text, ticks, rate=44100):
     rows = [s for s in text.splitlines() if s.startswith("[openmib-mix]")]
     fingerprints = [s for s in text.splitlines() if s.startswith("[openmib-pcm]")]
+    cursors = [s for s in text.splitlines() if s.startswith("[openmib-cursor]")]
     if not rows:
-        expect(not fingerprints, "samples without mixer")
+        expect(not fingerprints and not cursors, "samples without mixer")
         return None
     expect(len(rows) == 1 and rate in (44100, 48000), "expected one mixer receipt")
     m = re.fullmatch(rf"\[openmib-mix\] hz={rate} frames=1024 origin=([1-9]\d*) blocks=([1-9]\d*)",
@@ -72,6 +78,11 @@ def mixer(text, ticks, rate=44100):
     expect(epoch < ticks and blocks == (ticks-epoch) * 50 * rate // (1024 * 1000000),
            "wrong mixer block count")
     result = {"origin": epoch, "blocks": blocks, "rate": rate, "frames": 1024}
+    if cursors:
+        expect(len(cursors) == 1, "duplicate cursor receipt")
+        cursor = re.fullmatch(r"\[openmib-cursor\] samples=([1-9]\d*) queries=(\d+)", cursors[0])
+        expect(cursor and int(cursor[1]) == blocks + int(cursor[2]), "inconsistent cursor reads")
+        result["cursor_queries"] = int(cursor[2])
     if fingerprints:
         expect(len(fingerprints) == 1, "duplicate PCM fingerprint")
         p = re.fullmatch(r"\[openmib-pcm\] order=([0-9a-f]{16}) peak=(\d+) full_scale=(\d+)",
@@ -134,7 +145,8 @@ def read_one(mode, phase, root, edition, original=None, script=None):
     save = slot(directory)
     if script is None:
         script = root / (phase + ".script")
-    expect(script.stat().st_size < 65536 and sha(script.read_bytes()) == SCRIPTS[phase],
+    expected = ACTIONS[phase] if phase in ACTIONS else SCRIPTS[phase]
+    expect(script.stat().st_size < 65536 and sha(script.read_bytes()) == expected,
            "wrong script schedule")
     if phase == "saveload_load" and original is None:
         original = other_save(root, mode)

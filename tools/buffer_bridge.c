@@ -1,4 +1,4 @@
-/* Optional Linux x86-64 adapter for the pinned reference. Build either a
+/* Optional x86-64 adapter for the pinned reference. Build either a
    shadow comparison or a native substitution, never both. Guest state stays
    out of the portable library. Only linear, non-overlapping copies qualify. */
 #include "guest_buffer.h"

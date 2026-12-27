@@ -1,6 +1,6 @@
 # Native icon and weapon transfers
 
-The optional Linux x86-64 build can now use OpenMIB's C11 readers for two groups of calls to the PC stream routine at `0x00411BA0`. It also uses the earlier [buffered copy](native-reads.md) at `0x004031A0` for other eligible reads. The reference still runs the enclosing objects, handles input and writes saves. A successful load establishes neither firing behavior nor ammo consumption.
+The [Windows hybrid](setup.md) and optional Linux x86-64 build use OpenMIB's C11 readers for two groups of calls to the PC stream routine at `0x00411BA0`. It also uses the earlier [buffered copy](native-reads.md) at `0x004031A0` for other eligible reads. The reference still runs the enclosing objects, handles input and writes saves. The separate [pistol test](new-york.md) follows the first ammunition field through an action, save and load.
 
 ## What qualifies
 

@@ -10,12 +10,14 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import compare_action as action
 import compare_replay as replay
 import cross_load
 import hd_audio as audio
 import hd_textures as art
 import media_common as common
 import play_media as play
+import restore_audio as restoration
 import texture_catalog as catalog
 
 
@@ -35,6 +37,86 @@ def fmt(ch=1, rate=11025, bits=8):
 
 def sampler(start, end):
     return struct.pack("<15I", 0, 0, 0, 60, 0, 0, 0, 1, 0, 1, 0, start, end, 0, 0)
+
+
+class RestorationTests(unittest.TestCase):
+    mono = wav(fmt(), chunk(b'data', bytes([115, 140]) * 700))
+
+    def test_eligible_and_excluded(self):
+        clip = audio.parse(self.mono)
+        self.assertEqual(restoration.kind('audio/agentj/example.wav', clip), 'speech')
+        self.assertEqual(restoration.kind('audio/hqvv123.wav', clip), 'speech')
+        self.assertEqual(restoration.kind('audio/click.wav', clip), 'sfx')
+        self.assertIsNone(restoration.kind('audio/music.wav', clip))
+        for data in [wav(fmt(), chunk(b'data', b'abc')),
+                     wav(fmt(2), chunk(b'data', bytes(2600))),
+                     wav(fmt(rate=44100), chunk(b'data', bytes(4500))),
+                     wav(fmt(), chunk(b'data', bytes(1300)), chunk(b'smpl', sampler(0, 1299)))]:
+            self.assertIsNone(restoration.kind('audio/click.wav', audio.parse(data)))
+
+    def test_repeat_recording(self):
+        item = restoration.disc.File(len(self.mono), lambda: self.mono)
+        other = wav(fmt(), chunk(b'data', bytes(1300)))
+        entries = {'audio/other.wav': item, 'audio/accessd.wav': item, 'movies/x.avi': item,
+                   'audio/ambient.wav': restoration.disc.File(len(other), lambda: other)}
+        with patch.dict(restoration.ALIASES, {common.sha(self.mono): 'sfx'}):
+            unique, counts = restoration.jobs(entries)
+        self.assertEqual(unique, {common.sha(self.mono): (item, 'sfx')})
+        self.assertEqual(counts, {'sfx': 2, 'studio': 1})
+
+    def test_receipt_and_interruption(self):
+        item = restoration.disc.File(len(self.mono), lambda: self.mono)
+        key = common.sha(self.mono)
+        output = audio.encode(1, bytes(2*audio.parse(self.mono).target_frames()))
+        with tempfile.TemporaryDirectory() as tmp:
+            def export(fn, recipe='a'):
+                return restoration.export_one(fn, Path(tmp), key, item, 'sfx', recipe)
+            file = Path(tmp) / (key + '.wav')
+            file.write_bytes(output)
+            with self.assertRaisesRegex(ValueError, 'untracked'):
+                export(None)
+            file.unlink()
+            with self.assertRaisesRegex(ValueError, 'format'):
+                export(lambda *_: (self.mono, {'kept': True}))
+            self.assertFalse(list(Path(tmp).iterdir()))
+            self.assertEqual(export(lambda *_: (output, {'kept': True})), 'kept')
+            self.assertEqual(export(None), 'cached')
+            with self.assertRaisesRegex(ValueError, 'recipe mismatch'):
+                export(None, 'b')
+            file.write_bytes(b'changed')
+            with self.assertRaisesRegex(ValueError, 'cache changed'):
+                export(None)
+
+    def test_no_wave_on_rejected_candidate(self):
+        item = restoration.disc.File(len(self.mono), lambda: self.mono)
+        with tempfile.TemporaryDirectory() as tmp:
+            args = (Path(tmp), common.sha(self.mono), item, 'speech', 'example')
+            self.assertEqual(restoration.export_one(lambda *_: (None, {'kept': False}), *args), 'studio')
+            self.assertFalse(list(Path(tmp).glob('*.wav')))
+            self.assertEqual(restoration.export_one(None, *args), 'cached')
+
+    @unittest.skipUnless(find_spec("numpy"), "numpy required")
+    def test_window_alignment(self):
+        import numpy as np
+        for frames in (7200, 245760, 245761, 511300):
+            src = np.linspace(-1., 1., frames)
+            np.testing.assert_allclose(restoration.windows(src, lambda x, i: x), src, atol=1e-10)
+        with self.assertRaisesRegex(ValueError, 'bad model'):
+            restoration.windows(src, lambda x, i: x[1:])
+
+    @unittest.skipUnless(find_spec("numpy") and find_spec("scipy"), "numpy and scipy required")
+    def test_reject_high_band_energy_independently(self):
+        import numpy as np
+        t = np.arange(24000) * (2*np.pi / 48000)
+        x = .25*np.sin(400*t)
+        y = x + .09*np.sin(14000*t)
+        self.assertTrue(restoration.assess(x, x, 11025)['kept'])
+        row = restoration.assess(x, y, 11025)
+        self.assertTrue(row['correlation'] > .999 and row['changed_low_db'] < -12)
+        self.assertGreater(row['added_high_db'], -12)
+        self.assertFalse(row['kept'])
+        self.assertTrue(restoration.assess(x, restoration.splice(x, y, 11025, 'speech'), 11025)['kept'])
+        self.assertFalse(restoration.assess(x, -x, 11025)['kept'])
 
 
 class WaveTests(unittest.TestCase):
@@ -469,6 +551,32 @@ class TextureTests(Pack):
         with self.assertRaisesRegex(ValueError, "duplicate replacement"):
             art.build(self.game, self.incoming, self.dest)
         self.assertFalse((self.dest / "pack.json").exists())
+
+
+class ActionTests(unittest.TestCase):
+    def test_input_pair_differs_only_by_the_up_press(self):
+        idle, fire = action.schedule(False), action.schedule(True)
+        self.assertEqual(idle.replace(b"#11.", b"11."), fire)
+        self.assertEqual(replay.sha(idle), replay.ACTIONS["ny_idle"])
+        self.assertEqual(replay.sha(fire), replay.ACTIONS["ny_fire"])
+        self.assertTrue(set(replay.ACTIONS).isdisjoint(replay.SCRIPTS))
+
+    def test_only_the_ammo_word_may_change(self):
+        initial = [[20, 99, 12], [3, 40, 53]]
+        self.assertEqual(action.check_ammo(initial, initial, False), 20)
+        self.assertEqual(action.check_ammo(initial, [[19, 99, 12], initial[1]], True), 19)
+        self.assertEqual(initial[0][0], 20)
+        for other in (initial, [[19, 98, 12], initial[1]], [[19, 99, 12], [2, 40, 53]]):
+            with self.assertRaisesRegex(ValueError, "weapon settings"):
+                action.check_ammo(initial, other, True)
+
+    def test_mixer_cursor_accounting(self):
+        mix = "[openmib-mix] hz=44100 frames=1024 origin=1 blocks=943\n"
+        cursor = "[openmib-cursor] samples=999 queries=56\n"
+        self.assertEqual(replay.mixer(mix + cursor, 438151)["cursor_queries"], 56)
+        for bad in (cursor, mix + cursor + cursor, mix + cursor.replace("999", "1000")):
+            with self.assertRaises(ValueError):
+                replay.mixer(bad, 438151)
 
 
 if __name__ == "__main__":

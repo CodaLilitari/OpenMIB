@@ -2,18 +2,18 @@
 
 ## Current checkpoint
 
-The standalone C11 reader and probe build with GCC, Clang and MSVC x64. The 70 synthetic Python cases, stream and layout tests and four smoke-report cases passed on all three build paths. A further 28 media cases ran on Linux. Windows ran 26 of those with two filesystem skips. Linux also exercised the compressed scene loader, both modes of both mock guest adapters, the callback schedule fixture and Clang address and undefined behavior sanitizers. The optional runtime work used Vespera’s recompilation on Linux x86-64. Windows reproduced the static and saved-trace results.
+The standalone C11 reader and probe build with GCC, Clang and MSVC x64. All 71 synthetic format cases passed. GCC and Clang each passed 12 CTest targets, MSVC x64 passed six. Full Python discovery passed 61 cases on Linux. Windows passed 59 with two filesystem skips. Linux also exercised the compressed scene loader, both modes of both mock guest adapters, the callback schedule fixture and Clang address and undefined behavior sanitizers. The [Windows launcher](setup.md) built and tested both editions locally with Vespera’s recompilation. Linux x86-64 remains the platform for synchronized comparisons.
 
 | Boundary | Demonstrated | Still open |
 | --- | --- | --- |
 | Edition | 35 pinned inputs per retail edition | Other regions and instrumented demo readers |
-| Binary data | [Forward walk](file-walk.md) of 32 compiled files per retail edition and eight demo files, independent index comparison, Arctic save framing | Fixed opaque regions, event meanings, other save states, object behavior |
+| Binary data | [Forward walk](file-walk.md) of 32 compiled files per retail edition and eight demo files, independent index comparison, Arctic and New York save framing | Fixed opaque regions, event meanings, other save states, object behavior |
 | Source | 733-file inventory, manifest graph, 38 scene and shot path repairs, one weapon path repair, 312 object placements, 193 linked shots, 1,619 trigger names and all four points each, 42,700 bytes of transforms and lighting | Compilation and behavior of unused branches |
 | Reference | 315 IDs and positions plus six startup reads, 218 shot and 103 scene returns, 7,983 shot ranges, 1,458 transform and lighting ranges and 11,597 scene prefix ranges plus 2,194 file ranges per edition | Full reader state and unsampled behavior |
 | October demo | Shot 1149 camera, extra NYGREY2 actor in 114, the 1141 trigger change, both J variants, timer field, shared manager image reference, two teasers, ten extra options controls, 489 installer destinations, separate Wine file trace and visible ending | Complete package, unabridged movies and sound, MBnet identity |
-| Presentation | [Optional Linux host](media.md), 269 auto-filtered 3D pages among 1,180 candidate replacements per edition, 1,799 WAVs and 88 AVI audits across both editions | Player hardware, other releases, remaining sprite layouts and a standalone renderer |
+| Presentation | [Windows and Linux hosts](media.md), 269 auto-filtered 3D pages among 1,180 candidate replacements per edition, 1,799 WAV paths, 1,319 unique [audited masters](restoration.md) and 88 AVI audits across both editions | Player hardware, other releases, remaining sprite layouts and a standalone renderer |
 | Native boundary | [Typed inventory reads](inventory-reads.md) at 0x00411BA0 and the underlying buffer copy at 0x004031A0 | Remaining routines, standalone game and native playback |
-| Runtime | Seven ordinary-speed checks per build, same-edition save exchange, [32 fixed-step capture pairs, controlled reloads and exact synchronized saves](replay-audio.md) per edition | Speaker output, auxiliary timing, full manual play |
+| Runtime | Seven ordinary-speed checks per build, same-edition save exchange, [32 fixed-step capture pairs and exact synchronized saves](replay-audio.md), [22 more pairs for one pistol shot and its control](new-york.md) per edition | Speaker output, auxiliary timing, full manual play |
 
 Read the [comparison report](native-reads.md), including the earlier failing branch of the experiment. The [demo comparison](demo.md) and [separate Wine playback](demo.md#what-happened-by-the-van) are independent of the retail address maps. The [local tools](testing.md) expose comparisons without enabling a game launcher or a network listener.
 
@@ -27,7 +27,11 @@ The Italian declarations also predict 201 player animations, eight starting pose
 
 ## Next measurable comparison
 
-Preserve the search-based index as a cross-check. The two narrow substitutions handled the measured load paths. Compare the installed weapon state before and after one fixed input. Check active player, weapon identity, impact on ammunition and the next save. Treat loading and later gameplay as separate claims.
+The [controlled action](new-york.md) now checks Agent J, pistol identity, 20 versus 19 rounds, the saved field and a cross-load. The [synchronized Linux link](replay-audio.md) also controls the DirectSound play cursor after a one-byte save mismatch. Keep the earlier failing samples separate from the new runs.
+
+The Windows workflow reads a complete disc and uses the native buffered and typed transfers. Both local installations passed the startup check and an ordinary-clock, enhanced New York save and reload in a fresh process. The GUI and the player are different tests. The latter used software rendering and dummy devices. Manual play, output through a physical sound device and full game completion remain open.
+
+Preserve the search-based index as a cross-check. Compare a second trigger press after loading the one-shot save. Check the saved ammunition, action timing and next slot before extending the prediction to another weapon. Keep the load and action claims separate.
 
 Preserve the OpenDemolition separation between original data, a running reference and independently written native code. Use a shadow prediction before a live substitution. Record what was measured and include a failing test. The dispatch table contains aliases, generated stubs and library entries. Its size cannot serve as a percentage of native game code.
 
