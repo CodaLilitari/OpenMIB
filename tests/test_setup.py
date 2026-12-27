@@ -274,7 +274,7 @@ class LauncherTests(unittest.TestCase):
                 self.assertIn(Path(path).suffix, {'.c', '.h', '.py', '.pyw', '.json'})
                 self.assertNotIn('..', Path(path).parts)
             self.assertEqual({f for f in files if f.endswith('.json')},
-                             {'data/editions.json','data/setup.json'})
+                             {'data/editions.json','data/setup.json','data/release.json'})
             self.assertIn('Setup.pyw', files)
             self.assertTrue(all(x['url'].startswith('https://') and len(x['sha256']) == 64
                                 and x['size'] > 0 for x in kit.PACKAGES.values()))

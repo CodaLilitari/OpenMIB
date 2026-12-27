@@ -19,6 +19,7 @@ from media_common import external, plain, require
 from play_media import check_drivers, plan, verify_bank
 from prepare_windows import VERSION, digest, environment
 import texture_catalog
+import updates
 
 TITLES = {ed: row['title'] for ed, row in disc_setup.RECIPES.items()}
 PACKS = {'studio': 'audio', 'pages': 'textures', 'custom': 'textures', 'restored': 'audio'}
@@ -266,11 +267,40 @@ def boot_test(base, info, options, progress):
     progress('Movie and menu boot check passed')
 
 
-def install(home, sdk, opts, progress):
+def update_packs(previous, base, info, opts, progress):
+    """Regenerate built-in packs. Keep verified imports without needing the artist's source folder."""
+    old, record = previous
+    game = base / 'game'
+    for key in dict.fromkeys([*record['packs'], opts.sound, opts.textures]):
+        if key in ('studio', 'pages'):
+            build_pack(base, info, key, None, progress)
+        elif key in ('custom', 'restored'):
+            progress(f'Checking and carrying forward {key}')
+            row = record['packs'][key]
+            source = pack_path(old, record, key)
+            # Copy only members bound to the original files and named in the approved manifest.
+            dest = base / 'packs' / row['id']
+            dest.mkdir(parents=True)
+            shutil.copyfile(source / 'pack.json', dest / 'pack.json')
+            require(digest(dest / 'pack.json') == row['sha256'], 'Pack changed while rebuilding.')
+            count = 0
+            for _, _, path in verify_bank(game, info['edition'], source, PACKS[key]):
+                target = dest / path.relative_to(source)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(path, target)
+                count += 1
+            require(count == row['count'] == sum(1 for _ in verify_bank(
+                game, info['edition'], dest, PACKS[key])), 'Incomplete imported pack')
+            info['packs'][key] = row
+        else:
+            require(key in ('original', 'mixer') and key not in record['packs'], 'Unknown pack recipe')
+
+
+def install(home, sdk, opts, progress, previous=None):
     """Publish a single pointer once the private installation has passed all checks."""
     require(os.name == 'nt', 'The graphical player builder currently requires 64-bit Windows.')
-    require(opts.source, 'Select your original disc first.')
-    source = plain(opts.source)
+    require(previous or opts.source, 'Select your original disc first.')
+    source = plain(previous[0] / 'game' if previous else opts.source)
     external(home, source)
     require(shutil.disk_usage(home).free >= 4 * 1024**3, 'Allow at least 4 GiB for installation.')
     require(len(str(home)) <= 115 and len(str(sdk)) <= 120, 'Move the tools or data to a shorter path.')
@@ -278,7 +308,7 @@ def install(home, sdk, opts, progress):
         base = Path(tmp) / str(time.time_ns())
         base.mkdir()
         game = base / 'game'
-        progress('Reading the original PC disc')
+        progress('Rechecking the installed originals' if previous else 'Reading the original PC disc')
         ed = disc_setup.extract(source, game, progress, opts.edition)
         progress('Checking the working copy')
         disc_setup.verify_install(game, ed, progress)
@@ -290,25 +320,28 @@ def install(home, sdk, opts, progress):
                 print((base / 'build.log').read_text(encoding='utf8', errors='replace')[-3000:], flush=True)
                 raise
         info = {'version': 1, 'recipe': VERSION, 'edition': ed, 'player': player_files(base / 'player'),
-                'packs': {}}
+                'packs': {}, 'launcher': updates.CURRENT}
         check_player(base, info)
         progress('Indexing custom artwork slots')
         catalog = texture_catalog.catalog(game, base/'player'/PROBE)
         require(len(catalog['art']) == 1180, 'Artwork catalog incomplete.')
         (base / 'artwork.json').write_text(json.dumps(catalog, indent=2), encoding='utf8')
-        for key in (opts.sound, opts.textures):
-            require(key not in ('custom', 'restored'), 'Add your own replacements after installation.')
-            if key in PACKS:
-                build_pack(base, info, key, None, progress)
+        if previous:
+            update_packs(previous, base, info, opts, progress)
+        else:
+            for key in (opts.sound, opts.textures):
+                require(key not in ('custom', 'restored'), 'Add your own replacements after installation.')
+                if key in PACKS:
+                    build_pack(base, info, key, None, progress)
         boot_test(base, info, opts, progress)
         atomic(base / 'ready.json', info)
         folder = home / ed
         folder.mkdir(exist_ok=True)
         plain(folder)
         old = snapshot(home).get(ed, {})
-        previous = read_record(folder / 'current.json')['current'] if old.get('ready') else None
+        old_id = read_record(folder / 'current.json')['current'] if old.get('ready') else None
         base.rename(folder / base.name)
-        atomic(folder / 'current.json', {'current': base.name, 'previous': previous})
+        atomic(folder / 'current.json', {'current': base.name, 'previous': old_id})
     progress(TITLES[ed] + ' is ready')
     return ed
 
@@ -322,6 +355,8 @@ def operate(opts, progress):
         active = current(home, ed)
         require(active, 'Select an installed edition.')
         base, info = active
+        if opts.action == 'rebuild':
+            return install(home, opts.sdk.resolve(strict=True), opts, progress, active)
         if opts.action == 'play':
             progress('Verifying the player and selected packs')
             launch(base, info, external(home / 'saves' / ed, base), opts, sys.stdout.buffer)
@@ -350,7 +385,7 @@ def operate(opts, progress):
 
 def arguments():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['install', 'verify', 'play', 'pack', 'restore'])
+    parser.add_argument('action', choices=['install', 'verify', 'play', 'pack', 'restore', 'rebuild'])
     parser.add_argument('--source', type=Path)
     parser.add_argument('--home', type=Path, default=default_home())
     parser.add_argument('--sdk', type=Path, default=Path(sys.executable).resolve().parents[1])

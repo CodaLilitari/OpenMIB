@@ -14,6 +14,7 @@
 !/data/editions.json
 !/data/demo.json
 !/data/setup.json
+!/data/release.json
 !/Setup.pyw
 !/OpenMIB.cmd
 !/launcher/Bootstrap.cs

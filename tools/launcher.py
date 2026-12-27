@@ -12,6 +12,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from brand import INK, PANEL, TILE, EDGE, MUTED, WHITE, ICE, BLUE, AMBER, FONT, BOLD, MONO, rail, window_icon
+from update_window import UpdatePanel
 from first_run import TITLES, default_home, current, snapshot, atomic
 from media_common import ROOT, external
 from prepare_windows import VERSION, PACKAGES, environment, prepare, ready
@@ -64,6 +65,7 @@ class App:
         self.home = external(home)
         self.sdk, self.cache = cache_paths(self.home, sdk)
         self.busy = False
+        self.updates = UpdatePanel(self)
         self.alerts = queue.Queue()
         self.latest = None
         self.status = tk.StringVar()
@@ -188,6 +190,7 @@ class App:
         self.interactive = []
         self.fields = {}
         self.label(34, 23, '01   /   DISC SETUP' if self.setup else '02   /   FIELD OPERATIONS', 13, ICE, MONO)
+        self.button(366,14,120,32,'Updates…',self.updates.show)
         if self.installed():
             self.button(498, 14, 142, 32, '‹   Back to player' if self.setup else '+   Set up a disc', self.switch)
         self.label(32, 46, 'Select your disc' if self.setup else 'Ready to play', 31, WHITE, BOLD)
@@ -343,18 +346,26 @@ class App:
                                    'Both installations and your saves will remain.', parent=dialog):
                 dialog.destroy()
                 self.start('restore')
+        def compare():
+            import audition
+            dialog.destroy()
+            audition.show(self)
         combo.bind('<<ComboboxSelected>>', update)
         update()
         button(24,248,168,'Artwork catalog',lambda: os.startfile(current(self.home,self.ed)[0]/'artwork.json'))
         if self.installations[self.ed].get('previous'):
-            button(206,248,186,'Previous installation',previous)
+            button(196,248,167,'Previous installation',previous)
+        if set(self.packs()).intersection(('studio', 'restored')):
+            button(369,248,137,'Compare audio',compare)
         tk.Label(dialog, text='The current pack stays active until its replacement passes verification.',
                  bg=PANEL, fg=MUTED, font=(FONT,-13)).place(x=23,y=300)
         button(24,342,120,'Cancel',dialog.destroy)
         button(316,342,190,'Build pack    →',submit,True)
 
     def close(self):
-        if self.busy:
+        if self.updates.pending == 'install':
+            self.status.set('Wait for the launcher update to finish.')
+        elif self.busy:
             self.status.set('Wait for setup to finish or close the game first.')
         else:
             self.root.destroy()
@@ -447,7 +458,7 @@ class App:
                     ed = done
                     if pack:
                         state['Sound' if pack in ('studio','restored') else 'Textures'] = pack
-                    if step in ('install', 'pack', 'play'):
+                    if step in ('install', 'pack', 'play', 'rebuild'):
                         self.preferences.update({ed: state, 'edition': ed})
                         atomic(self.home / 'choices.json', self.preferences)
             self.alerts.put(('done',(step,ed,None)))
@@ -469,6 +480,7 @@ class App:
             elif not self.installed():
                 self.setup = True
             notice = {'install':'Installation verified. You can play now.',
+                      'rebuild':'New player verified. The previous installation is available in Manage packs.',
                       'play':'Game closed. Your choices have been saved.',
                       'pack':'Pack checked and selected.',
                       'verify':'Game, player and installed packs verified.',
@@ -516,4 +528,6 @@ def main():
         root.destroy()
         raise SystemExit(1) from e
     root.deiconify()
+    if not args.source:
+        root.after(650, app.updates.auto)
     root.mainloop()

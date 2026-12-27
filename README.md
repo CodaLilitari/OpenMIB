@@ -6,9 +6,10 @@ OpenMIB is a work-in-progress native C11 port and preservation project for *Men 
 
 1. [Download the source ZIP](https://github.com/CodaLilitari/OpenMIB/archive/refs/heads/main.zip), extract it and open **OpenMIB.cmd**. Or use the **OpenMIB-Windows-x64** artifact from a [successful main build](https://github.com/CodaLilitari/OpenMIB/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess) and open **OpenMIB.exe**.
 2. Select your original disc folder, ISO, IMG, BIN, CUE or ZIP. Choose **Original** or **Enhanced**, then **Set up OpenMIB**. The first run verifies the disc, builds the player locally and tests the movie and menu path. Allow several minutes and 4 GiB of free space.
-3. Use **Play** on later runs. **Manage packs** rebuilds selected packs from the verified game files and accepts custom art and locally mastered audio. Each edition has its own saves.
+3. Use **Play** on later runs. **Manage packs** rebuilds selected packs from the verified game files and accepts custom art and locally mastered audio. Each edition has its own saves. Use **Compare audio** in Manage packs to hear each installed version.
+4. **Updates…** can check GitHub releases on request or automatically after setup. Automatic checks start off. You approve installation of each new version. Select **Rebuild player** to apply player changes from your installed originals.
 
-**[Windows setup guide](docs/setup.md)** · [HD options](docs/media.md) · [Optional audio restoration](docs/restoration.md) · [Research handoff](docs/handoff.md)
+**[Windows setup guide](docs/setup.md)** · [Optional updates](docs/updates.md) · [HD options](docs/media.md) · [Optional audio restoration](docs/restoration.md) · [Research handoff](docs/handoff.md)
 
 The repository and Windows artifact include recipes. They contain no game assets, upscaled replacements, generated game code or model weights. The first run asks before downloading the pinned development tools. [Offline preparation](docs/setup.md#build-a-launcher-or-prepare-offline) is also available.
 

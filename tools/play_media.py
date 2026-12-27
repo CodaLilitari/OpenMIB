@@ -13,8 +13,7 @@ from hd_audio import RATE, parse, read_clip, scale_loops
 from hd_textures import COMMON_CURSORS, PAGES, inspect_bmp, pair_size, palette_table, unpack_pair
 
 
-def verify_bank(game, region, root, kind, *, deep=True):
-    """Only exact paths with matching original AND replacement content are exposed."""
+def pack_entries(root, region, kind):
     root = plain(root).resolve(strict=True)
     marker = plain(root / "pack.json")
     require(marker.stat().st_size < 8 * 1024 * 1024, "oversized manifest")
@@ -24,6 +23,21 @@ def verify_bank(game, region, root, kind, *, deep=True):
     entries = meta["entries"]
     require(isinstance(entries, dict) and 0 < len(entries) <= MAX_FILES + MAX_SCENES, "invalid pack size")
     require(all(isinstance(m, dict) for m in entries.values()), "invalid pack entry")
+    return entries
+
+
+def check_audio(raw, data, key):
+    src, out = parse(raw, retail=True), parse(data)
+    require((out.rate, out.bits, out.channels, out.frames, out.sampler)
+            == (RATE, 16, src.channels, src.target_frames(), scale_loops(src)[0]),
+            f"wrong audio layout, timing or loops for {key}")
+    return src, out
+
+
+def verify_bank(game, region, root, kind, *, deep=True):
+    """Only exact paths with matching original AND replacement content are exposed."""
+    root = plain(root).resolve(strict=True)
+    entries = pack_entries(root, region, kind)
     audio = kind == "audio"
     audio_paths = inventory(child(game, "Audio"), {".wav"}) if audio else {}
     for key, item in sorted(entries.items()):
@@ -66,10 +80,7 @@ def verify_bank(game, region, root, kind, *, deep=True):
         data = file.read_bytes()
         require(sha(data) == item["sha256"], f"changed pack file {key}")
         if audio:
-            src, out = parse(raw, retail=True), parse(data)
-            require((out.rate, out.bits, out.channels, out.frames, out.sampler)
-                    == (RATE, 16, src.channels, src.target_frames(), scale_loops(src)[0]),
-                    f"wrong audio layout, timing or loops for {key}")
+            check_audio(raw, data, key)
         elif mode == "page":
             require(inspect_bmp(data) == (256, 256) and data[54:1078] == palette_table(raw),
                     f"wrong page size or palette for {key}")

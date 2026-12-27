@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-The standalone C11 reader and probe build with GCC, Clang and MSVC x64. All 71 synthetic format cases passed. GCC and Clang each passed 12 CTest targets, MSVC x64 passed six. Full Python discovery passed 61 cases on Linux. Windows passed 59 with two filesystem skips. Linux also exercised the compressed scene loader, both modes of both mock guest adapters, the callback schedule fixture and Clang address and undefined behavior sanitizers. The [Windows launcher](setup.md) built and tested both editions locally with Vespera’s recompilation. Linux x86-64 remains the platform for synchronized comparisons.
+The standalone C11 reader and probe build with GCC, Clang and MSVC x64. All 71 synthetic format cases passed. GCC and Clang each passed 13 CTest targets, MSVC x64 passed seven. Each platform ran 75 Python discovery cases with two skips. Linux skipped the Windows dialog tests. Windows skipped two filesystem cases. Linux also exercised the compressed scene loader, both modes of both mock guest adapters, the callback schedule fixture and Clang address and undefined behavior sanitizers. The [Windows launcher](setup.md) built and tested both editions locally with Vespera’s recompilation. Linux x86-64 remains the platform for synchronized comparisons.
 
 | Boundary | Demonstrated | Still open |
 | --- | --- | --- |
@@ -24,6 +24,8 @@ The [icon observer](file-walk.md#what-reached-the-icon-objects) matched 320 assi
 Each edition has [66 weapon records](weapon-settings.md). The verifier matched their settings to the Italian text, plus eight demo records. Each retail comparison mode matched 87 actual reader assignments across all four phases. A deliberate change from 20 rounds to 21 failed on the first receipt.
 
 The Italian declarations also predict 201 player animations, eight starting poses, 107 local values, 17 movie entries and 82 sound references. HQ has two numeric sound exceptions. A strict comparison of the original Italian file-traced run correctly fails on a two-byte save difference. Retain that control. Local agents can recheck the outputs in a saved replay directory along with the original smoke reports.
+
+The [updater](updates.md) defaults to manual checks. A local versioned fixture exercised package validation and side-by-side installation with a simulated offer. A separate UK installation built from the published setup sources, booted, saved and retained the slot after a rejected disc. Its rebuild from installed originals regenerated the standard packs and carried a verified master bank. The slot digest survived a switch to the previous build and back. Test a real download after the first compatible release is available.
 
 ## Next measurable comparison
 

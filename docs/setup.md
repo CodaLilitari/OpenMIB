@@ -11,7 +11,7 @@ Use x64 Windows 10 version 1903 or later, including Windows 11, with the built-i
 3. Choose **Image…** or **Folder…**. For a folder, select the root containing `MiB.exe`, the data, original driver DLLs, art, audio and movies. A partial hard-drive installation can be missing disc files. You can also drop the image onto the launcher in Explorer to preselect it.
 4. Use **Original** for the stock presentation or **Enhanced** for all four local enhancements. You can mix the individual options. Leave **Play after setup** checked to start automatically. Click **Set up OpenMIB**.
 5. Allow several minutes for extraction, translation, compilation and testing. **Details** opens the current log. The old installation stays active until its replacement passes the checks.
-6. Reopen the same launcher to **Play**. Keep the installed game files. The physical disc or image is only needed again to rebuild. Use **+ Set up a disc** for the second edition. Select the edition on the player screen.
+6. Reopen the same launcher to **Play**. Keep the installed game files. Keep the original disc as a backup in case the verified files need to be restored. Use **+ Set up a disc** for the second edition. Select the edition on the player screen.
 
 Supported images are single data track Joliet ISO, raw IMG or BIN, a simple same-directory CUE starting at sector zero, or a ZIP containing a single supported image. The reader handles 2048-byte user sectors and the observed 2352-byte raw layouts. It checks the contents, so renaming a different edition will not make it compatible. The demo, other localizations, repacks and modified assets are outside this recipe.
 
@@ -29,6 +29,7 @@ Supported images are single data track Joliet ISO, raw IMG or BIN, a simple same
 
 - **Custom artwork** takes the parent of `Art`. Match the paths and dimensions in **Artwork catalog**. See the [artwork examples](media.md#supply-your-own-hd-artwork) for backgrounds and cels.
 - **Local WAV masters** takes a directory of 48 kHz, signed PCM16 WAVs named by SHA-256 of the full original WAV. Matching channel count and exact duration are mandatory. The rest use Studio conversion. The [optional restoration recipe](restoration.md) can prepare those files in an existing audio environment.
+- **Compare audio** appears in Manage packs after a sound bank is installed. Search by filename or filter the list. The audition uses the selected recording's PCM in memory. **Original**, **Studio** and **Local master** restart the clip at the beginning. A single pass plays even for loops. Only versions present for the clip can play. This comparison is independent of the in-game mixer.
 - **Verify files** checks the complete working copy, the player files, all installed packs and a short boot into the menu. The boot test uses temporary saves. **Save folder** opens the selected edition's save area.
 
 ## What the recipe does
@@ -53,9 +54,10 @@ Open `%LOCALAPPDATA%\OpenMIB` to find these folders.
 | `en` and `it` | Per-edition `current.json` points to the active numbered installation. Each includes `game`, `player`, `artwork.json`, `packs` and `ready.json`. |
 | `saves\en` and `saves\it` | Independent write overlays including `SAVES`. Back up these folders before changing computers. |
 | `logs`, `choices.json` | Session logs and the last selected presentation for each edition. |
+| `updates.json`, `updates` | Optional update settings and separately installed launchers. |
 | `downloads`, `runtime`, `tools`, `launcher` | Cached tools, private runtime and launcher source. |
 
-**Previous installation** in Manage packs switches back to a verified earlier installation when available. It checks that installation before changing the selection. Rebuild from the original disc to pick up changes to the compiled player. Updating the launcher alone leaves your local build in place. Do not mix save overlays or copy loose Art or Audio directories into them.
+**Previous installation** in Manage packs switches back to a verified earlier installation when available. It checks that installation before changing the selection. [Automatic release checks](updates.md) are optional. Updating the launcher leaves your local build in place. In the new version, choose **Updates… → Rebuild player** to recompile from the installed originals. Do not mix save overlays or copy loose Art or Audio directories into them.
 
 If a download fails verification, move just the reported archive out of `downloads` and retry. A persistent mismatch needs a reviewed recipe update. If a file group fails, select the complete original disc. Close other running instances before installing or changing packs. Shorten paths if compilation reports a long path. For controller, rendering or sound problems, test Original first, then enable one option at a time.
 

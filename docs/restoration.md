@@ -35,6 +35,8 @@ Open **Manage packs… → Local WAV masters**. Select the folder containing the
 
 Both recipes keep recognized effects and dialogue separate. The standalone path keeps the resampled signal, adds a locally limited high-pass estimate and crossfades overlapping 5.12-second inference windows. Both reject timing and format changes, low-band correlation below 0.999, excessive active or overall gain change, peaks at 0.99 or higher, and excess low- or high-band changes measured independently. Rejected clips, music, loops, stereo material, ambiguous names and very short sounds stay on the Studio path. The bank builder also checks the source channel count, sample count and loop points.
 
+Choose **Manage packs… → Compare audio** to hear individual clips. Filter to **Local masters** or **Studio only** to check which recordings received restoration. Build both banks if you want a three-way comparison. The tool checks the original and selected replacements, displays their waveform and plays unmodified PCM with a corrected WAV header in memory. It exports no clips.
+
 ## Measurements on the two supported discs
 
 | Edition | Total WAV paths | Candidate paths | Distinct candidates | Local masters used | Studio fallback |
