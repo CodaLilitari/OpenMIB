@@ -54,6 +54,21 @@ For a separately mastered clip, pass `--masters DIR` to `hd_audio.py`. The optio
 
 The two discs contain **896** and **903** WAVs. Only 208 of 861 common paths have byte-identical contents. Keep language banks separate. Some Italian installations lack the disc-only `Audio/BBBBBB.wav`. This is the only allowed missing source. The reader accepts the four measured outer RIFF size overcounts of 12, 14, 66 or 78 bytes on retail input only. The inner chunks must still fit. The builder logs each correction and the Italian sample loop whose end extends past the available PCM.
 
+## Filter the original 3D pages
+
+There is a ready-to-build option for the 3D models even without custom artwork.
+
+```bash
+"$PY" -B "$OM/tools/hd_textures.py" "$GAME" "$OUT/pages" --auto-pages
+python3 -B "$OM/tools/play_media.py" --game-dir "$GAME" --textures "$OUT/pages" --check-only
+python3 -B "$OM/tools/play_media.py" --game-dir "$GAME" --host "$OUT/play" \
+  --save-dir "$OUT/saves" --textures "$OUT/pages" -- --cd-dir "$DISC" --scale 2 --lang auto
+```
+
+Each supported 128×128 page becomes 256×256. At each quarter-texel offset the builder blends nearby colors, rejecting transitions into or out of index zero and across strong contrast. A diagonal must also pass both side tests. It selects only nonzero colors used on the original page, and keeps the old index on ties. The zero mask doubles exactly. There are no new UV coordinates. A subtle change is expected on faces and cloth, and some pages look identical. The game still shades and draws the model at its original resolution.
+
+To combine the two methods, add `--auto-pages` to the custom build below. The builder fills in missing 3D pages after processing your artwork. It never overwrites a custom page. Backdrops and animation layers require supplied artwork.
+
 ## Supply your own HD artwork
 
 ```bash
@@ -106,6 +121,7 @@ Build two hosts from the same inputs by adding `--compare fixed-sync-shadow` and
 
 * The complete synthetic replacement catalogs for both editions built, verified and entered the New York scene. Each test used 269 page entries and 911 compressed scene or layer entries. Synthetic patterns compressed to about 280 MB per edition. Detailed artwork can be much larger.
 * In a page-only Italian test a nearest-neighbor 2× version of all 269 pages produced identical output at all five sample points. A high-contrast diagnostic pattern changed 6,100 pixels on arrival and 5,222 in combat. All three menu frames remained identical. This isolates 3D page sampling from scene replacements and picture filtering.
+* With `--auto-pages` alone the same menu points stayed identical to stock on each edition. At 640×480 the arrival and combat frames changed at 1,304 and 1,314 pixels respectively on both editions. Independent checks on all 269 pages per edition found 155 distinct palettes, 249 pages using index zero and 256 with at least one color change. All output indices came from the corresponding source and every zero mask matched the nearest-neighbor baseline.
 * On a virtual X11 display the SDL software renderer presented a full 1280×960 image at 2× window size. Seven readbacks, including three movie frames, matched the corresponding uploads exactly. At 1× the same test checked all seven readbacks against the nearest samples across the entire 640×480 window. This catches cropping that a pre-display capture misses.
 * With seven test replacements, the detail filter and a full SoXR bank, both editions reproduced all 32 paired captures, both save exchanges and both same-input reload controls. The 482,345-byte save in each edition also retained its [original SHA-256](replay-audio.md). The four Italian control phases reached full scale on 228 samples in total, compared with zero at 48 kHz. The UK run had zero in both cases. Each count refers to one host per phase.
 * The [replay checks](replay-audio.md) compare two buffered read implementations within the same presentation settings. Save digests can then be compared with the original settings. Sample fingerprints cover the output of the game mixer. They do not capture playback at the speakers.

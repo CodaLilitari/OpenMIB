@@ -1,4 +1,4 @@
-"""Compile user-provided 2x PNG/BMP artwork into an optional external pack."""
+"""Build optional palette-aware 2x pages and user-provided PNG/BMP replacements."""
 import argparse
 from io import BytesIO
 from pathlib import Path
@@ -85,11 +85,88 @@ def artwork(key, source, incoming):
         indexed = indexed.point([1, *range(1, 256)])
         indexed.paste(0, mask=alpha.point(lambda a: 255 - a))
     indexed.putpalette(palette)
+    return "page", encode_page(indexed, source)
+
+
+def encode_page(indexed, source):
     buf = BytesIO()
     indexed.save(buf, format="BMP")
     page = buf.getvalue()
-    return "page", page[:54] + palette_table(source) + page[1078:]
+    return page[:54] + palette_table(source) + page[1078:]
 
+
+def filtered_page(raw):
+    """Reconstruct a 256-square page without changing the palette or cutout."""
+    import numpy as np
+    from PIL import Image
+
+    require(inspect_bmp(raw) == (128, 128), "expected a 128-square texture page")
+    original = indexed_bmp(raw)
+    src = np.asarray(original)
+    center = src.repeat(2, axis=0).repeat(2, axis=1)
+    pos = np.arange(256)
+    other = np.clip(pos // 2 + 2 * (pos % 2) - 1, 0, 127)
+    palette = np.asarray(original.getpalette(), dtype=np.int32).reshape(256, 3)
+    rgb = palette[center]
+
+    def neighbor(ix):
+        delta = palette[ix] - rgb
+        # Keep high contrast atlas boundaries and index-zero silhouettes.
+        weight = np.clip(96 - np.max(np.abs(delta), axis=2), 0, 48)
+        return delta, np.where((ix == 0) | (center == 0), 0, weight)
+
+    h, hx = neighbor(src[(pos // 2)[:, None], other])
+    v, vy = neighbor(src[other[:, None], pos // 2])
+    d, diag = neighbor(src[other[:, None], other])
+    diag = np.minimum(diag, np.minimum(hx, vy))
+    # Quarter-texel bilinear weights (9,3,3,1)/16. Rejected contributions
+    # stay on the center. A diagonal must also pass both adjacent edges.
+    total = 3 * (h * hx[..., None] + v * vy[..., None]) + d * diag[..., None]
+    target = rgb + (total + 384) // 768
+    result = center.copy()
+    mask = np.any(target != rgb, axis=2)
+    if mask.any():
+        # Only indices actually present on this page are available. Never
+        # quantize a nonzero texel to zero or remap an equally good color.
+        allowed = np.unique(src[src != 0])
+        weights = np.array([2, 3, 1], dtype=np.int32)
+        query = target[mask]
+        colors, index = np.unique(query, axis=0, return_inverse=True)
+        chosen = np.empty(len(colors), dtype=np.uint8)
+        for first in range(0, len(colors), 512):
+            batch = colors[first:first + 512]
+            diff = batch[:, None, :] - palette[allowed]
+            scores = np.sum(diff * diff * weights, axis=2, dtype=np.int32)
+            chosen[first:first + len(batch)] = allowed[scores.argmin(axis=1)]
+        best = chosen[index.reshape(-1)]
+        previous = result[mask]
+        before = np.sum((palette[previous] - query)**2 * weights, axis=1)
+        after = np.sum((palette[best] - query)**2 * weights, axis=1)
+        result[mask] = np.where(after < before, best, previous)
+    image = Image.frombytes("P", (256, 256), result.tobytes())
+    image.putpalette(original.getpalette())
+    return encode_page(image, raw)
+
+
+def add_pages(game, dest, entries):
+    folder = child(child(child(game, "Art"), "3D"), "Textures")
+    for name, path in sorted(inventory(folder, {".bmp"}).items()):
+        key = PAGES + name
+        if "/" in name or key in entries or path.stat().st_size >= 2**21:
+            continue
+        raw = path.read_bytes()
+        try:
+            if inspect_bmp(raw) != (128, 128):
+                continue
+        except ValueError:
+            continue  # Unsupported layouts keep their original implementation.
+        payload = filtered_page(raw)
+        target = dest / key
+        target.parent.mkdir(exist_ok=True, parents=True)
+        with target.open("xb") as f:
+            f.write(payload)
+        entries[key] = {"source": sha(raw), "sha256": sha(payload),
+                        "mode": "page", "processing": "filtered-2x"}
 
 
 def layer_catalog(game, region, folder, probe):
@@ -259,10 +336,11 @@ def composite(source, incoming, backdrop, x, y):
     return paste(backdrop[:split], 1, original) + paste(backdrop[split:], 2, hd)
 
 
-def build(game, incoming, output, probe=None):
+def build(game, incoming, output, probe=None, auto_pages=False):
     region = edition(game)
-    inputs = inventory(child(incoming, "Art"), {".bmp", ".png"})
-    dest = begin(output, game, incoming)
+    require(incoming or auto_pages, "supply custom artwork or use --auto-pages")
+    inputs = inventory(child(incoming, "Art"), {".bmp", ".png"}) if incoming else {}
+    dest = begin(output, game, incoming) if incoming else begin(output, game)
     entries, pending, catalogs = {}, {}, {}
     for name, path in inputs.items():
         key = "art/" + name.rsplit(".", 1)[0] + ".bmp"
@@ -325,15 +403,21 @@ def build(game, incoming, output, probe=None):
                 data = pack_pair(reserve(unpack_pair(target.read_bytes()), boxes) + payload)
                 target.write_bytes(data)
                 row.update(foregrounds=hashes, reserved=boxes, sha256=sha(data))
+    if auto_pages:
+        add_pages(game, dest, entries)
     return finish(dest, region, "textures", entries)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("game", type=Path)
-    parser.add_argument("incoming", type=Path, help="folder containing Art/.../*.png or *.bmp")
+    parser.add_argument("incoming", type=Path, nargs="?", help="folder containing Art/.../*.png or *.bmp")
     parser.add_argument("output", type=Path, help="fresh external output directory")
     parser.add_argument("--probe", type=Path, help="native openmib-probe for fixed-position cels")
+    parser.add_argument("--auto-pages", action="store_true",
+                        help="filter eligible 3D pages without a supplied replacement")
     args = parser.parse_args()
-    bank = build(args.game, args.incoming, args.output, args.probe)
+    if not (args.incoming or args.auto_pages):
+        parser.error("supply custom artwork or use --auto-pages")
+    bank = build(args.game, args.incoming, args.output, args.probe, args.auto_pages)
     print(f"{bank['edition']}: {len(bank['entries'])} replacement images")

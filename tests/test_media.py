@@ -358,6 +358,57 @@ class TextureTests(Pack):
         self.assertEqual(result["excluded"], {"layer dimensions disagree": 1})
         self.assertEqual(result["art"]["art/example/c.png"]["background"], "art/example/b.png")
 
+    @unittest.skipUnless(find_spec("numpy"), "requires NumPy")
+    def test_automatic_pages_keep_cutouts_and_atlas_edges(self):
+        from PIL import Image
+        import numpy as np
+
+        src = np.full((128, 128), 10, dtype=np.uint8)
+        src[:, 40:75] = 30
+        src[:, 75:] = 200
+        src[3:8, 38:46] = 0
+        src[96, 5:7] = [15, 25]
+        image = Image.frombytes("P", (128, 128), src.tobytes())
+        image.putpalette([i for i in range(256) for _ in range(3)])
+        raw = self.encode(image, "BMP")
+        data = art.filtered_page(raw)
+        self.assertEqual(data[54:1078], art.palette_table(raw))
+        dst = np.asarray(art.indexed_bmp(data))
+        self.assertEqual(dst.shape, (256, 256))
+        self.assertEqual(set(np.unique(dst)), set(np.unique(src)))
+        np.testing.assert_array_equal(dst == 0, (src == 0).repeat(2, axis=0).repeat(2, axis=1))
+        np.testing.assert_array_equal(dst[60, 78:82], [10, 15, 25, 30])
+        np.testing.assert_array_equal(dst[60, 148:152], [30, 30, 200, 200])
+        self.assertEqual(dst[60, 0], 10)
+        self.assertEqual(dst[60, -1], 200)
+        self.assertEqual(data, art.filtered_page(raw))
+        with self.assertRaises(ValueError):
+            art.filtered_page(self.bmp((64, 128)))
+
+    @unittest.skipUnless(find_spec("numpy"), "requires NumPy")
+    def test_custom_page_wins_when_automatic_enabled(self):
+        from PIL import Image
+
+        folder = self.game / "Art/3D/Textures"
+        custom = self.incoming / "art/3d/textures"
+        folder.mkdir(parents=True)
+        custom.mkdir(parents=True)
+        for p in ("A", "b"):
+            (folder / (p + ".BMP")).write_bytes(self.bmp((128, 128)))
+        (folder / "other.bmp").write_bytes(self.bmp((16, 16)))
+        incoming = Image.new("RGB", (256, 256), (128, 127, 0))
+        incoming.save(custom / "a.png")
+        only = art.build(self.game, None, self.top / "pages", auto_pages=True)
+        self.assertEqual(len(only["entries"]), 2)
+        meta = art.build(self.game, self.incoming, self.dest, auto_pages=True)
+        self.assertEqual(len(list(play.verify_bank(self.game, "it", self.dest, "textures"))), 2)
+        a, b = art.PAGES + "a.bmp", art.PAGES + "b.bmp"
+        self.assertNotEqual(meta["entries"][a]["sha256"], only["entries"][a]["sha256"])
+        self.assertEqual(meta["entries"][b], only["entries"][b])
+        self.assertEqual(meta["entries"][b]["processing"], "filtered-2x")
+        with self.assertRaises(ValueError):
+            art.build(self.game, None, self.top / "absent")
+
     def test_page_quantization_and_binary_alpha(self):
         from PIL import Image
         original = self.bmp((128, 128))

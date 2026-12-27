@@ -6,7 +6,7 @@ OpenMIB is a native C11 research project for the Windows PC data formats of *Men
 
 The [native buffered copy](docs/native-reads.md) and [typed icon and weapon transfers](docs/inventory-reads.md) run inside a separate Linux reference build. The [replay controls](docs/replay-audio.md) isolate a timing difference that changed saved sound state even when every sampled frame matched. The reference still supplies gameplay, scripts, 3D rendering, playback and save writing. There is no standalone player yet.
 
-**[Optional picture and sound enhancements](docs/media.md)** work in a locally linked Linux reference host. Try 2× final image filtering with an optional shadow lift, replacement texture pages and backdrops, 4× movie scaling at the original timing, or 48 kHz audio. Each is opt-in. The [recomp tracker manifest](.recomp.json) describes this project as a port in progress.
+**[Optional picture and sound enhancements](docs/media.md)** work in a locally linked Linux reference host. Try 2× final image filtering with an optional shadow lift, automatic 2× texture pages, custom replacements and backdrops, 4× movie scaling at the original timing, or 48 kHz audio. Each is opt-in. The [recomp tracker manifest](.recomp.json) describes this project as a port in progress.
 
 [OpenDemolition's roadmap](https://github.com/CodaLilitari/OpenDemolition/blob/main/docs/roadmap.md) supplies the working method. Keep the existing recompilation separate as a reference. Establish one small, observable behavior at a time, write portable native code and compare it against the reference. Keep retail inputs and generated code out of this tree.
 
