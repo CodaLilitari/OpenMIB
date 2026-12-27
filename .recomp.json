@@ -1,0 +1,73 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Men in Black: The Game",
+  "wikidata": "Q3854596",
+  "system": "PC (Windows)",
+  "type": "port",
+  "original": [
+    {
+      "region": "UK",
+      "revision": "English 1.00",
+      "serial": "MIW1P2A0AAA2",
+      "sha1": "30174ffcb5bd4679112d723b33014e9c881741c0",
+      "files": [
+        {
+          "name": "RWL21.DLL",
+          "sha1": "88f312b735b5123e5699e2251a969f7e24677a72"
+        },
+        {
+          "name": "RWDL8D21.DLL",
+          "sha1": "06fdfae0bb18ebf6b1129c4058032edf89d26bad"
+        }
+      ]
+    },
+    {
+      "region": "Italy",
+      "revision": "Italian 1.00",
+      "serial": "MIW1P2F0AAA2",
+      "sha1": "7f41a5b436b8a4882e993015fe14d7c0717c1787",
+      "files": [
+        {
+          "name": "RWL21.DLL",
+          "sha1": "88f312b735b5123e5699e2251a969f7e24677a72"
+        },
+        {
+          "name": "RWDL8D21.DLL",
+          "sha1": "06fdfae0bb18ebf6b1129c4058032edf89d26bad"
+        }
+      ]
+    }
+  ],
+  "project": "OpenMIB",
+  "status": "in-progress",
+  "targets": [
+    "Windows",
+    "Linux"
+  ],
+  "approach": "Native C11 readers and incremental replacements tested against Vespera's separate mib-recomp reference.",
+  "maintainers": [
+    {
+      "name": "Andrei Kiralv",
+      "link": "https://github.com/CodaLilitari"
+    }
+  ],
+  "links": [
+    {
+      "label": "Progress and next steps",
+      "url": "https://github.com/CodaLilitari/OpenMIB/blob/main/docs/handoff.md"
+    },
+    {
+      "label": "File formats and observations",
+      "url": "https://github.com/CodaLilitari/OpenMIB/blob/main/docs/file-walk.md"
+    },
+    {
+      "label": "Demo and retail comparison",
+      "url": "https://github.com/CodaLilitari/OpenMIB/blob/main/docs/demo.md"
+    },
+    {
+      "label": "Vespera's reference build",
+      "url": "https://github.com/CodaLilitari/mib-recomp"
+    }
+  ],
+  "notes": "The Windows and Linux builds are research tools. Standalone gameplay is still ahead. The reader covers all eight levels and the October demo's New York data. Tests compare the Italian disc's development files with both retail editions and check reads and saves against the Linux reference. Bring your own game files. Each main SHA-1 identifies MIB.exe."
+}

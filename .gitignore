@@ -10,6 +10,7 @@
 !CMakeLists.txt
 !.gitignore
 !.gitattributes
+!/.recomp.json
 !/data/editions.json
 !/data/demo.json
 !/.github/workflows/ci.yml
