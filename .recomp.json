@@ -39,12 +39,20 @@
     }
   ],
   "project": "OpenMIB",
-  "status": "in-progress",
+  "status": "released",
   "targets": [
     "Windows",
     "Linux"
   ],
-  "approach": "Native C11 readers and incremental replacements tested against Vespera's separate mib-recomp reference.",
+  "toolchain": "pcrecomp",
+  "approach": "A C11 port in stages, with native routines tested against Vespera's separate mib-recomp reference.",
+  "launchers": [
+    {
+      "path": "data/setup.json",
+      "in": "repo",
+      "format": "OpenMIB setup recipe v1"
+    }
+  ],
   "maintainers": [
     {
       "name": "Andrei Kiralv",
@@ -52,6 +60,14 @@
     }
   ],
   "links": [
+    {
+      "label": "Windows releases",
+      "url": "https://github.com/CodaLilitari/OpenMIB/releases/latest"
+    },
+    {
+      "label": "Install from an original disc",
+      "url": "https://github.com/CodaLilitari/OpenMIB/blob/main/docs/setup.md"
+    },
     {
       "label": "Progress and next steps",
       "url": "https://github.com/CodaLilitari/OpenMIB/blob/main/docs/handoff.md"
@@ -69,5 +85,5 @@
       "url": "https://github.com/CodaLilitari/mib-recomp"
     }
   ],
-  "notes": "The Windows and Linux builds are research tools. Standalone gameplay is still ahead. The reader covers all eight levels and the October demo's New York data. Tests compare the Italian disc's development files with both retail editions and check reads and saves against the Linux reference. Bring your own game files. Each main SHA-1 identifies MIB.exe."
+  "notes": "The Windows x64 release builds a hybrid player from a UK English or Italian PC 1.00 disc. Optional HD packs are made locally. Linux supports source builds and replay comparisons. The native reader covers all eight levels and the October demo's New York data. The standalone engine is incomplete and a full playthrough remains unverified. Each main SHA-1 identifies MIB.exe."
 }

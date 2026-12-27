@@ -36,4 +36,8 @@ python -B tests/test_updates.py -v
 - Match the tag and GitHub prerelease flag. Confirm the release asset is uploaded and exposes the expected SHA-256 in the release API. Test the real offer and handoff from an older launcher in a separate profile when the release exists.
 - Ordinary CI builds and exercises a versioned fixture, then attaches only the unversioned launcher and checksum to the main workflow. It does not publish a tag or a release.
 
-The confirmation flow and side-by-side layout follow [OpenMKSF's updater](https://github.com/CodaLilitari/OpenMKSF/blob/main/docs/updates.md). The OpenMIB tests use synthetic release metadata and local packages. Those tests do not establish delivery from a future live release.
+The confirmation flow and side-by-side layout follow [OpenMKSF's updater](https://github.com/CodaLilitari/OpenMKSF/blob/main/docs/updates.md). The automated tests use synthetic release metadata and local packages.
+
+## First live update
+
+The [v0.1.0 release](https://github.com/CodaLilitari/OpenMIB/releases/tag/v0.1.0) was exercised separately on Windows. In an isolated installation the development build's automatic check found the release. The verified download opened the new window after approval. A second launch check within the day stayed quiet. The installed version reported no newer compatible release. Rebuilding the UK player, rolling back and returning to the new player preserved a 528,751-byte New York save and the verified imported sound bank. This test used the installed originals and an existing local tool kit.

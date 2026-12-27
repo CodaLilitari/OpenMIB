@@ -4,7 +4,7 @@ OpenMIB is a work-in-progress native C11 port and preservation project for *Men 
 
 ## Play on Windows
 
-1. [Download the source ZIP](https://github.com/CodaLilitari/OpenMIB/archive/refs/heads/main.zip), extract it and open **OpenMIB.cmd**. Or use the **OpenMIB-Windows-x64** artifact from a [successful main build](https://github.com/CodaLilitari/OpenMIB/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess) and open **OpenMIB.exe**.
+1. **[Download OpenMIB for Windows x64](https://github.com/CodaLilitari/OpenMIB/releases/latest/download/OpenMIB-Windows-x64.zip)**. Extract the ZIP, compare the launcher's SHA-256 with `OpenMIB.sha256` and open **OpenMIB.exe**. See the [release notes](https://github.com/CodaLilitari/OpenMIB/releases/latest) for the archive checksum and requirements.
 2. Select your original disc folder, ISO, IMG, BIN, CUE or ZIP. Choose **Original** or **Enhanced**, then **Set up OpenMIB**. The first run verifies the disc, builds the player locally and tests the movie and menu path. Allow several minutes and 4 GiB of free space.
 3. Use **Play** on later runs. **Manage packs** rebuilds selected packs from the verified game files and accepts custom art and locally mastered audio. Each edition has its own saves. Use **Compare audio** in Manage packs to hear each installed version.
 4. **Updates…** can check GitHub releases on request or automatically after setup. Automatic checks start off. You approve installation of each new version. Select **Rebuild player** to apply player changes from your installed originals.
@@ -19,7 +19,7 @@ The repository and Windows artifact include recipes. They contain no game assets
 
 The [native buffered copy](docs/native-reads.md) and [typed icon and weapon transfers](docs/inventory-reads.md) run in the Windows player and a separate Linux reference build. The [replay controls](docs/replay-audio.md) isolate a timing difference that changed saved sound state even when every sampled frame matched. The reference still supplies gameplay, scripts, 3D rendering, playback and save writing. The standalone native engine is incomplete.
 
-**[Optional picture and sound enhancements](docs/media.md)** work on Windows and in the locally linked Linux reference host. Try 2× final image filtering with an optional shadow lift, automatic 2× texture pages, custom replacements and backdrops, 4× movie scaling at the original timing, or 48 kHz audio. Each is opt-in. The [recomp tracker manifest](.recomp.json) describes this project as a port in progress.
+**[Optional picture and sound enhancements](docs/media.md)** work on Windows and in the locally linked Linux reference host. Try 2× final image filtering with an optional shadow lift, automatic 2× texture pages, custom replacements and backdrops, 4× movie scaling at the original timing, or 48 kHz audio. Each is opt-in. The [recomp tracker](.recomp.json) lists the public Windows release. The standalone engine is still in development.
 
 [OpenDemolition's roadmap](https://github.com/CodaLilitari/OpenDemolition/blob/main/docs/roadmap.md) supplies the working method. Keep the existing recompilation separate as a reference. Establish one small, observable behavior at a time, write portable native code and compare it against the reference. Keep retail inputs and generated code out of this tree.
 

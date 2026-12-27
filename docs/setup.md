@@ -6,7 +6,7 @@
 
 Use x64 Windows 10 version 1903 or later, including Windows 11, with the built-in .NET Framework 4.8 and `tar.exe`. Keep at least 4 GiB free on the local application data drive for setup. Reserve more space for a second language, replacement packs or another build. Use short local paths outside any Git checkout for outputs.
 
-1. Open the [latest successful **Native reader** run for main](https://github.com/CodaLilitari/OpenMIB/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess). If signed in to GitHub, download **OpenMIB-Windows-x64** from Artifacts. Extract the ZIP. Compare `Get-FileHash .\OpenMIB.exe` in PowerShell with `OpenMIB.sha256` and run **OpenMIB.exe**. This is an unsigned development build. You can also [download the source](https://github.com/CodaLilitari/OpenMIB/archive/refs/heads/main.zip), extract it and double-click **OpenMIB.cmd**. Keep that source folder together.
+1. Download **[OpenMIB-Windows-x64.zip](https://github.com/CodaLilitari/OpenMIB/releases/latest/download/OpenMIB-Windows-x64.zip)**. Compare its SHA-256 with the [release notes](https://github.com/CodaLilitari/OpenMIB/releases/latest). Extract the ZIP. Compare `Get-FileHash .\OpenMIB.exe` in PowerShell with `OpenMIB.sha256` and run **OpenMIB.exe**. The launcher is unsigned.
 2. On a fresh computer the launcher asks before downloading its private Python window runtime (23 MB). The second prompt covers the remaining tools. The combined download is about 219 MB. No system Python, Visual Studio, WSL, GPU model or administrator installation is required.
 3. Choose **Image…** or **Folder…**. For a folder, select the root containing `MiB.exe`, the data, original driver DLLs, art, audio and movies. A partial hard-drive installation can be missing disc files. You can also drop the image onto the launcher in Explorer to preselect it.
 4. Use **Original** for the stock presentation or **Enhanced** for all four local enhancements. You can mix the individual options. Leave **Play after setup** checked to start automatically. Click **Set up OpenMIB**.
@@ -60,6 +60,10 @@ Open `%LOCALAPPDATA%\OpenMIB` to find these folders.
 **Previous installation** in Manage packs switches back to a verified earlier installation when available. It checks that installation before changing the selection. [Automatic release checks](updates.md) are optional. Updating the launcher leaves your local build in place. In the new version, choose **Updates… → Rebuild player** to recompile from the installed originals. Do not mix save overlays or copy loose Art or Audio directories into them.
 
 If a download fails verification, move just the reported archive out of `downloads` and retry. A persistent mismatch needs a reviewed recipe update. If a file group fails, select the complete original disc. Close other running instances before installing or changing packs. Shorten paths if compilation reports a long path. For controller, rendering or sound problems, test Original first, then enable one option at a time.
+
+## Development builds
+
+For work since the latest release, [download the source](https://github.com/CodaLilitari/OpenMIB/archive/refs/heads/main.zip), extract it and double-click **OpenMIB.cmd**. Keep that folder together. Signed-in GitHub users can also download the **OpenMIB-Windows-x64** artifact from a [successful main build](https://github.com/CodaLilitari/OpenMIB/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess). These builds display **development**. The updater cannot tell whether their code is ahead of a tagged release.
 
 ## Build a launcher or prepare offline
 
