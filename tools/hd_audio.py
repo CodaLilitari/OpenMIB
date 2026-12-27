@@ -98,8 +98,8 @@ def encode(channels, pcm, sampler=b""):
 
 
 
-def block_peaks(y, periodic):
-    """Linked sample and 4x intersample estimates in 1 ms windows."""
+def block_peaks(y, periodic, block=48):
+    """Linked sample and 4x intersample estimates in aligned windows."""
     import numpy as np
     import soxr
 
@@ -116,30 +116,28 @@ def block_peaks(y, periodic):
         up = up[4 * before:4 * (before + hi - first)]
         for_peak = np.maximum(np.max(np.abs(y[first:hi]), axis=1),
                               np.max(np.abs(up.reshape(hi - first, -1)), axis=1))
-        peaks.append(np.maximum.reduceat(for_peak, np.arange(0, len(for_peak), 48)))
+        peaks.append(np.maximum.reduceat(for_peak, np.arange(0, len(for_peak), block)))
     return np.concatenate(peaks)
 
 
-def limit(y, periodic):
-    """Stereo-linked 5 ms attack and 50 ms release, with no change in duration."""
+def apply_curve(y, periodic, peaks, block, attack, release):
+    """Attack and release are measured in blocks. Both channels share one gain."""
     import numpy as np
 
-    peaks = block_peaks(y, periodic)
-    if peaks.max() <= CEILING:
-        return y, 0., 0.
     cuts = 1. - CEILING / np.maximum(CEILING, peaks)
     n = len(cuts)
-    padded = np.pad(cuts, (51, 6), mode="wrap" if periodic else "constant")
+    padded = np.pad(cuts, (release, attack), mode="wrap" if periodic else "constant")
     envelope = cuts.copy()
-    for offset in range(-50, 6):
-        scale = 50 if offset < 0 else 5
+    for offset in range(-release, attack + 1):
+        scale = release if offset < 0 else attack
         shape = 0.5 + 0.5 * math.cos(math.pi * offset / scale)
-        np.maximum(envelope, shape * padded[51 + offset:51 + offset + n], out=envelope)
+        start = release + offset
+        np.maximum(envelope, shape * padded[start:start + n], out=envelope)
     # Use the stricter of adjacent windows at each endpoint. Interpolation
     # cannot exceed the allowed gain anywhere inside an individual block.
     padded = np.pad(envelope, 1, mode="wrap" if periodic else "edge")
     knots = 1. - np.maximum(padded[:-1], padded[1:])
-    offsets = np.minimum(np.arange(n + 1) * 48, len(y))
+    offsets = np.minimum(np.arange(n + 1) * block, len(y))
     gain = np.interp(np.arange(len(y)), offsets, knots)
     out = y * gain[:, None]
     # Tiny intersample changes can arise during the ramp.
@@ -149,8 +147,29 @@ def limit(y, periodic):
     rms_change = 10 * math.log10(float(np.sum(out * out) / np.sum(y * y)))
     return out, round(attenuation, 4), round(rms_change, 4)
 
+def limit(y, periodic):
+    """Prefer a gentle release. Avoid suppressing the tail of a short transient."""
+    import numpy as np
+
+    peaks = block_peaks(y, periodic)
+    if peaks.max() <= CEILING:
+        return y, 0., 0.
+    original = apply_curve(y, periodic, peaks, block=48, attack=5, release=50)
+    if periodic or original[2] >= -1.:
+        return original
+    # Try 1 ms attack and 3 ms release at quarter-millisecond resolution.
+    # Keep this only when both energy and normalized agreement improve.
+    short = apply_curve(y, False, block_peaks(y, False, 12), block=12, attack=4, release=12)
+
+    def agreement(z):
+        # The energy of y cancels when comparing the two squared cosines.
+        return np.einsum("ij,ij->", y, z) ** 2 / np.einsum("ij,ij->", z, z)
+
+    return short if short[2] > original[2] and agreement(short[0]) > agreement(original[0]) else original
+
+
 def convert(src, digest, master=None):
-    """Preserve source channels. Apply a single linked attenuation only when needed."""
+    """Preserve source channels. Apply linked attenuation only when needed."""
     import numpy as np
     import soxr
 

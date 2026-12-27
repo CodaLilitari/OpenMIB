@@ -236,6 +236,27 @@ class AudioTests(Pack):
         np.testing.assert_allclose(output[:, 0], -2 * output[:, 1])
         self.assertAlmostEqual(output[100, 0], .1, places=4)
 
+    def test_transient_preserves_tail(self):
+        import numpy as np
+
+        # The two-sample overshoot should leave the quieter tail audible.
+        x = .23 * np.sin(2 * np.pi * 715 * np.arange(4601) / 48000)
+        x[3100:3102] = 1.6
+        x[3102:] = np.exp(-np.arange(len(x) - 3102) / 250) * .7
+        y = np.stack((x, -.4 * x), axis=1)
+        gentle, _, previous = audio.apply_curve(y, False, audio.block_peaks(y, False), 48, 5, 50)
+        z, _, change = audio.limit(y, False)
+        self.assertLess(previous, -1.5)
+        self.assertGreater(change, -1.)
+        self.assertLessEqual(audio.block_peaks(z, False).max(), audio.CEILING + 1.e-6)
+        self.assertGreater(np.sum(z * y) / np.linalg.norm(z), np.sum(gentle * y) / np.linalg.norm(gentle))
+        np.testing.assert_allclose(z[:, 1], -.4 * z[:, 0])
+        self.assertEqual(z.shape, y.shape)
+
+        # Full-span loops keep the continuous, slow envelope.
+        loop, _, _ = audio.apply_curve(y, True, audio.block_peaks(y, True), 48, 5, 50)
+        np.testing.assert_array_equal(audio.limit(y, True)[0], loop)
+
     def test_master_constraints(self):
         src = audio.Wave(1, 11025, 8, bytes(147))
         pcm = struct.pack("<h", 2000) * 640

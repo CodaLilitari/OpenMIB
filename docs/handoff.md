@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-The standalone C11 reader and probe build with GCC, Clang and MSVC x64. The 70 synthetic Python cases, stream and layout tests and four smoke-report cases passed on all three build paths. A further 25 media cases ran on Linux. Windows ran 23 of those with two filesystem skips. Linux also exercised the compressed scene loader, both modes of both mock guest adapters, the callback schedule fixture and Clang address and undefined behavior sanitizers. The optional runtime work used Vespera’s recompilation on Linux x86-64. Windows reproduced the static and saved-trace results.
+The standalone C11 reader and probe build with GCC, Clang and MSVC x64. The 70 synthetic Python cases, stream and layout tests and four smoke-report cases passed on all three build paths. A further 26 media cases ran on Linux. Windows ran 24 of those with two filesystem skips. Linux also exercised the compressed scene loader, both modes of both mock guest adapters, the callback schedule fixture and Clang address and undefined behavior sanitizers. The optional runtime work used Vespera’s recompilation on Linux x86-64. Windows reproduced the static and saved-trace results.
 
 | Boundary | Demonstrated | Still open |
 | --- | --- | --- |
