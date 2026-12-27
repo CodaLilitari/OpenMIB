@@ -2,12 +2,21 @@
 # Link an optional Linux x86-64 experiment from an existing reference build.
 set -euo pipefail
 media=
-if [[ $# == 7 && $6 == files ]]; then
+if [[ $# == 7 && ( $6 == files || $6 == inventory ) ]]; then
     media=$(realpath -e "$7")
     set -- "$1" "$2" "$3" "$4" "$5" "$6"
 fi
+inventory=
+if [[ $# == 6 && $6 == inventory ]]; then
+    if [[ $2 == observe ]]; then
+        echo "Choose a shadow or native build to test inventory reads." >&2
+        exit 2
+    fi
+    inventory=1
+    set -- "$1" "$2" "$3" "$4" "$5" files
+fi
 if [[ $# != 5 && ( $# != 6 || ( $6 != ranges && $6 != prefixes && $6 != files ) ) ]]; then
-    echo "Usage: bash link_reference.sh {it|en} {observe|shadow|native|fixed-shadow|fixed-native|fixed-mix-shadow|fixed-mix-native|fixed-sync-shadow|fixed-sync-native} OBJ PCRECOMP OUTPUT [ranges|prefixes|files]" >&2
+    echo "Usage: bash link_reference.sh {it|en} {observe|shadow|native|fixed-shadow|fixed-native|fixed-mix-shadow|fixed-mix-native|fixed-sync-shadow|fixed-sync-native} OBJ PCRECOMP OUTPUT [ranges|prefixes|files|inventory]" >&2
     exit 2
 fi
 root=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -25,6 +34,16 @@ if [[ $out == "$root"/* || -e $5 || -L $5 || ! -d $(dirname "$out") ]]; then
     exit 2
 fi
 extra=()
+play=
+if [[ -n $inventory && -n $media && $mode == native ]]; then
+    play=1
+    extra+=(-DOM_PLAY_READS)
+else
+    extra+=("-Wl,--wrap=sub_$scene" -Wl,--wrap=sub_00405D60 -Wl,--wrap=sub_004114E0)
+fi
+if [[ -n $inventory ]]; then
+    extra+=(-DOM_INVENTORY "$root/tools/inventory_bridge.c" "$root/src/inventory.c")
+fi
 objects=()
 for object in "$obj"/{hle_,gen_,runtime_}*.o; do
     case ${object##*/} in
@@ -63,6 +82,12 @@ if [[ $# == 6 ]]; then
         extra+=(-DOM_FILES)
     fi
     for i in "${!names[@]}"; do
+        if [[ -n $play ]]; then
+            case ${names[i]} in
+                Item|Weapon|Sprite2D) ;;
+                *) continue ;;
+            esac
+        fi
         extra+=("-DOM_${names[i]}=sub_${addresses[i]}" "-Wl,--wrap=sub_${addresses[i]}")
     done
 fi
@@ -94,7 +119,6 @@ read -r -a libraries <<< "$libs"
 if [[ -n $media ]]; then libraries+=(-lz); fi
 gcc -std=gnu11 -O2 -g -Wall -Wextra -Werror "-D$flag" -I"$root/include" \
     "$root/tools/trace.c" "${extra[@]}" "${objects[@]}" \
-    "-Wl,--wrap=sub_$scene" -Wl,--wrap=sub_00405D60 -Wl,--wrap=sub_004114E0 \
     -Wl,--wrap=sub_00411BA0 -Wl,--wrap=read -Wl,--wrap=hle_gdi_surface_dc \
     -Wl,--wrap=hle_gdi_release_dc -Wl,--wrap=hle_gdi_make_dib -Wl,--wrap=hle_dd_frame \
     "${libraries[@]}" -lpthread -lm -ldl -o "$out"

@@ -195,7 +195,9 @@ def comparison(a, b):
     expect(a["frames"] and a["frames"].keys() == b["frames"].keys(), "different capture set")
     expect(a["copy"]["mode"] == "shadow" and b["copy"]["mode"] == "native", "wrong pair")
     changed = [k for k, v in a["frames"].items() if v != b["frames"][k]]
-    same_reads = all(a["copy"][k] == b["copy"][k] for k in ("calls", "bytes"))
+    left, right = (r["copy"] for r in (a, b))
+    same_reads = (left.get("inventory") == right.get("inventory") and all(
+        left.get("transfers", left)[k] == right.get("transfers", right)[k] for k in ("calls", "bytes")))
     return {"capture_count": len(a["frames"]), "different_images": changed,
             "same_timer_ticks": a["clock"]["ticks"] == b["clock"]["ticks"],
             "same_clock_diagnostic": a["clock"] == b["clock"],
@@ -281,7 +283,7 @@ def run_all(args):
 
 def run_verified(args, plan):
     game = args.game_dir.resolve(strict=True)
-    require_files = (args.require_files or args.save_controls or args.require_inventory
+    require_files = (args.require_typed or args.require_files or args.save_controls or args.require_inventory
                      or args.require_icons or args.require_weapons)
     probe = args.probe.resolve(strict=True)
     scripts = args.scripts.resolve(strict=True)
@@ -307,11 +309,11 @@ def run_verified(args, plan):
         print(phase, json.dumps(pair["comparison"]), file=sys.stderr, flush=True)
     return validate(result, game, probe, output, hosts, require_files, args.require_mixer or args.require_sync,
                     args.require_sync, args.save_controls, args.require_inventory, args.require_icons,
-                    require_weapons=args.require_weapons, plan=plan)
+                    require_weapons=args.require_weapons, plan=plan, require_typed=args.require_typed)
 
 
 def recheck(game, probe, edition, output, require_sync=False, require_controls=False,
-            require_inventory=False, require_icons=False, require_weapons=False):
+            require_inventory=False, require_icons=False, require_weapons=False, require_typed=False):
     """Recompute a file-traced run from its artifacts. No hosts or saved JSON are executed."""
     result = {"edition": edition, "hosts": None, "schedules": SCRIPTS, "phases": {}}
     for phase in SCRIPTS:
@@ -321,13 +323,17 @@ def recheck(game, probe, edition, output, require_sync=False, require_controls=F
     has_controls = any((output / ("control-from-" + m)).exists() for m in MODES)
     return validate(result, game, probe, output, None, True, require_sync, require_sync,
                     has_controls or require_controls, require_inventory, require_icons,
-                    require_weapons=require_weapons)
+                    require_weapons=require_weapons, require_typed=require_typed)
 
 
 def validate(result, game, probe, output, hosts, require_files, require_mixer, require_sync, save_controls,
-             require_inventory=False, require_icons=False, plan=None, require_weapons=False):
+             require_inventory=False, require_icons=False, plan=None, require_weapons=False, require_typed=False):
     edition = result["edition"]
     receipts = [pair[m] for pair in result["phases"].values() for m in MODES]
+    typed = ["inventory" in row["copy"] for row in receipts]
+    if require_typed or any(typed):
+        expect(all(typed), "missing or mixed typed inventory adapters")
+        require_files = require_icons = require_weapons = require_inventory = True
     for key, required in (("files", require_files), ("icons", require_icons), ("weapons", require_weapons),
                           ("mixer", require_mixer),
                           ("timer", require_sync)):
@@ -394,6 +400,7 @@ def main():
     parser.add_argument("--textures", type=Path, help="test a verified local art pack")
     parser.add_argument("--require-files", action="store_true", help="reject traces without file observations")
     parser.add_argument("--require-inventory", action="store_true", help="require inventory fingerprints")
+    parser.add_argument("--require-typed", action="store_true", help="require typed inventory adapter receipts")
     parser.add_argument("--require-weapons", action="store_true", help="require observed weapon settings")
     parser.add_argument("--require-icons", action="store_true", help="require inventory icon assignments")
     parser.add_argument("--require-mixer", action="store_true", help="require clock-driven mixer receipts")

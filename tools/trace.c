@@ -1,6 +1,6 @@
 /* Optional Linux observer only. Link to the external lifted reference.
-   Guest layout applies to the two pinned x86 PC editions. All routines
-   delegate to the originals and leave guest registers and memory alone. */
+   Guest layout applies to the two pinned x86 PC editions. Only an
+   explicit OM_INVENTORY build can redirect selected field calls. */
 #include <errno.h>
 #include <inttypes.h>
 #include <stddef.h>
@@ -55,7 +55,7 @@ ssize_t __wrap_read(int fd, void *dest, size_t count) {
     ssize_t n = __real_read(fd, dest, count);
     int saved = errno;
     off_t end = n > 0 ? lseek(fd, 0, SEEK_CUR) : -1;
-#ifdef OM_FILES
+#if defined(OM_FILES) && !defined(OM_PLAY_READS)
     static const char banner[] = "\r\nGigawatt Studios\r\nMen in Black v1.00.37\r\n";
     if (n >= 128 && end == n && !memcmp(dest, banner, sizeof banner - 1)) {
         /* Art and save files may share the studio banner. Log no paths. */
@@ -89,20 +89,26 @@ ssize_t __wrap_read(int fd, void *dest, size_t count) {
     return n;
 }
 
+static const struct fill *recent_fill(uint32_t base) {
+    for (unsigned i = 0; i < HISTORY; ++i) {
+        const struct fill *f = &fills[(next_fill - 1 - i) % HISTORY];
+        if (f->base == guest(base)) return f->start >= 0 ? f : NULL;
+    }
+    return NULL;
+}
+
 /* BinStream+0x12c points to the start/cursor pair. Report the ID position
    at Numbered_Read entry. Level tags precede it, standalone IDs have no tag. */
 static int64_t id_offset(uint32_t stream) {
     uint32_t buffer = word(stream + 0x12c);
     uint32_t base = word(buffer), cursor = word(buffer + 4);
-    for (unsigned i = 0; i < HISTORY; ++i) {
-        const struct fill *f = &fills[(next_fill - 1 - i) % HISTORY];
-        if (f->base != guest(base)) continue;
-        if (f->start < 0 || cursor < base || cursor - base > f->size) return -1;
-        return f->start + (cursor - base);
-    }
-    return -1;
+    const struct fill *f = recent_fill(base);
+    if (!f || cursor < base || cursor - base > f->size || f->start > INT64_MAX - (cursor - base))
+        return -1;
+    return f->start + (cursor - base);
 }
 
+#ifndef OM_PLAY_READS
 /* Track only the current reader. A scene contains multiple nested shots. */
 typedef struct {
     const char *kind;
@@ -116,11 +122,12 @@ static _Thread_local observation *active;
 static void check(int ok, const char *message) {
     if (!ok) fprintf(stderr, "[openmib] invalid %s\n", message);
 }
+#endif
 
 #ifdef OM_FILES
 /* Verify the actual destination of each observed Sprite2D transfer. The
    four leading bytes have no matching call at this site. Keep them out
-   of the assignment claim. All reads still go through the reference. */
+   of the assignment claim. */
 typedef struct {
     uint32_t owner, stream;
     int64_t start;
@@ -132,6 +139,17 @@ typedef struct {
 static _Thread_local icon_observation *icon;
 
 extern void __real_sub_00411BA0(void);
+#ifdef OM_INVENTORY
+extern void om_inventory_field(int settings, unsigned slot, size_t filled);
+static void read_field(int bad, int settings, unsigned slot) {
+    if (bad) { __real_sub_00411BA0(); return; }
+    const struct fill *f = recent_fill(word(word(g_ecx + 0x12c)));
+    om_inventory_field(settings, slot, f ? f->size : 0);
+}
+#else
+#define read_field(bad, settings, slot) __real_sub_00411BA0()
+#endif
+
 static void icon_field(icon_observation *i) {
     uint32_t dest = word(g_esp + 4), bytes = word(g_esp + 8);
     unsigned slot = i->stage;
@@ -139,7 +157,7 @@ static void icon_field(icon_observation *i) {
     int64_t position = i->start + (slot ? 17 + 4*((int64_t)slot - 1) : 4);
     if (slot >= 6 || i->owner > UINT32_MAX-64 || !i->owner || target + i->owner != dest ||
         bytes != (slot ? 4u : 13u) || i->start < 0 || id_offset(i->stream) != position) i->bad = 1;
-    __real_sub_00411BA0();
+    read_field(i->bad, 0, slot);
     int saved = errno;
     if (id_offset(i->stream) != position + bytes) i->bad = 1;
     if (!i->bad) {
@@ -174,7 +192,7 @@ static void weapon_field(weapon_observation *w) {
         (target[i] && dest != w->owner + target[i])) w->bad = 1;
     if (i == 3) w->temporary = dest;
     if (i == 4 && w->temporary != dest) w->bad = 1;
-    __real_sub_00411BA0();
+    read_field(w->bad, 1, i);
     int saved = errno;
     if (id_offset(w->stream) != pos + bytes) w->bad = 1;
     if (!w->bad) {
@@ -242,8 +260,34 @@ static void observed_part(const char *kind, void (*reader)(void), uint32_t strea
     }
     errno = saved;
 }
+
+static int inventory_field(void) {
+    if (icon && icon->stream == g_ecx) { icon_field(icon); return 1; }
+    if (weapon && !weapon->bad && weapon->at >= 0 && weapon->stage < 8 &&
+        weapon->stream == g_ecx) { weapon_field(weapon); return 1; }
+    return 0;
+}
 #endif
 
+#ifdef OM_PLAY_READS
+/* No scene, audio or clock instrumentation in ordinary play. Each of
+   the three inventory routines supplies its stream as the first argument. */
+#define LIVE_PART(f, label)                                            \
+    extern void __real_##f(void);                                      \
+    void __wrap_##f(void) {                                            \
+        uint32_t stream = word(g_esp + 4);                             \
+        observed_part(label, __real_##f, stream, id_offset(stream));   \
+    }
+#define EXPAND_LIVE(f, label) LIVE_PART(f, label)
+#define LIVE(kind) EXPAND_LIVE(OM_##kind, #kind)
+LIVE(Item)
+LIVE(Weapon)
+LIVE(Sprite2D)
+
+void __wrap_sub_00411BA0(void) {
+    if (!inventory_field()) __real_sub_00411BA0();
+}
+#else
 #ifdef OM_RANGES
 /* Observe the cursor on both sides of each reader, including those nested
    inside a brain after the marker. Emit children before their containers. */
@@ -361,9 +405,7 @@ void __wrap_sub_004114E0(void) {
 extern void __real_sub_00411BA0(void);
 void __wrap_sub_00411BA0(void) {
 #ifdef OM_FILES
-    if (icon && icon->stream == g_ecx) { icon_field(icon); return; }
-    if (weapon && !weapon->bad && weapon->at >= 0 && weapon->stage < 8 &&
-        weapon->stream == g_ecx) { weapon_field(weapon); return; }
+    if (inventory_field()) return;
 #endif
     observation *r = active;
     if (!r || !r->shot || !r->stage || r->stage > 13 || r->stream != g_ecx) {
@@ -437,3 +479,4 @@ OBSERVE(sub_00442D80, "scene")
 #error Select OM_EN or OM_IT using the verified build
 #endif
 OBSERVE(sub_00405D60, "shot")
+#endif /* OM_PLAY_READS */

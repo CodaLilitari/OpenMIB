@@ -96,7 +96,8 @@ def check_body(line, row):
 
 def copy_report(log, required=None):
     lines = [s for s in log.splitlines() if s.startswith("[openmib-copy]")]
-    if not lines and not required:
+    fields = [s for s in log.splitlines() if s.startswith("[openmib-fields]")]
+    if not lines and not required and not fields:
         return None
     expect(len(lines) == 1, "expected one buffered read summary and no mismatch")
     m = re.fullmatch(r"\[openmib-copy\] summary mode=(shadow|native) calls=(\d+) "
@@ -105,4 +106,25 @@ def copy_report(log, required=None):
     count, copied, size, fallback, mismatches = map(int, m.groups()[1:])
     expect(count == copied > 0 and size > 0 and not fallback and not mismatches,
            "incomplete or divergent buffered reads")
-    return {"mode": m[1], "calls": count, "bytes": size, "fallback": fallback, "mismatches": mismatches}
+    report = {"mode": m[1], "calls": count, "bytes": size, "fallback": fallback, "mismatches": mismatches}
+    if not fields:
+        return report
+    expect(len(fields) == 1, "expected one inventory field summary and no mismatch")
+    f = re.fullmatch(r"\[openmib-fields\] summary mode=(shadow|native) icons=(\d+) weapons=(\d+) "
+                     r"bytes=(\d+) fallback=0 mismatches=0", fields[0])
+    expect(f and f[1] == m[1], "mixed modes or incomplete inventory field transfer")
+    icons, weapons, moved = map(int, f.groups()[1:])
+    ni = len(re.findall(r"^\[openmib-icon\] start=", log, re.M))
+    nw = len(re.findall(r"^\[openmib-weapon\] start=", log, re.M))
+    expect(ni and nw and (icons, weapons, moved) == (ni * 6, nw * 8, ni * 33 + nw * 54),
+           "inventory field totals disagree with assignments")
+    report["inventory"] = {"icons": icons, "weapons": weapons, "bytes": moved}
+    # The reference calls its inner buffer once per field. Shadow counts
+    # both levels. Native returns directly and skips those inner calls.
+    if m[1] == "shadow":
+        expect(count >= icons + weapons and size >= moved, "missing nested buffer reads")
+    else:
+        count += icons + weapons
+        size += moved
+    report["transfers"] = {"calls": count, "bytes": size}
+    return report

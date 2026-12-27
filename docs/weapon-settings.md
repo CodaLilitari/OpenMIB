@@ -31,6 +31,8 @@ That gives **65 single-path matches**. The remaining record matches three byte-i
 
 ## Replay evidence
 
+The [typed inventory experiment](inventory-reads.md) uses these values for eight calls per load in a separate opt-in build.
+
 Build the [file observers](reference.md) and add `--require-weapons --require-icons` to the [synchronized comparison](replay-audio.md). Add `--sources "$IT"` to the separate [disc verifier](../README.md#check-a-disc) to check the declarations, and `--demo "$DEMO"` to include the demo. Existing logs without weapon observations can still be read when the strict option is absent.
 
 | Phase | Weapon returns in each edition, per copy mode |

@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-The standalone C11 reader and probe build with GCC, Clang and MSVC x64. The 69 synthetic Python cases, stream and layout tests and four smoke-report cases passed on all three build paths. A further 25 media cases ran on Linux. Windows ran 23 of those with two filesystem skips. Linux also exercised the compressed scene loader, two mock guest adapters, the callback schedule fixture and Clang address and undefined behavior sanitizers. The optional runtime work used Vespera’s recompilation on Linux x86-64. Windows reproduced the static and saved-trace results.
+The standalone C11 reader and probe build with GCC, Clang and MSVC x64. The 70 synthetic Python cases, stream and layout tests and four smoke-report cases passed on all three build paths. A further 25 media cases ran on Linux. Windows ran 23 of those with two filesystem skips. Linux also exercised the compressed scene loader, both modes of both mock guest adapters, the callback schedule fixture and Clang address and undefined behavior sanitizers. The optional runtime work used Vespera’s recompilation on Linux x86-64. Windows reproduced the static and saved-trace results.
 
 | Boundary | Demonstrated | Still open |
 | --- | --- | --- |
@@ -12,7 +12,7 @@ The standalone C11 reader and probe build with GCC, Clang and MSVC x64. The 69 s
 | Reference | 315 IDs and positions plus six startup reads, 218 shot and 103 scene returns, 7,983 shot ranges, 1,458 transform and lighting ranges and 11,597 scene prefix ranges plus 2,194 file ranges per edition | Full reader state and unsampled behavior |
 | October demo | Shot 1149 camera, extra NYGREY2 actor in 114, the 1141 trigger change, both J variants, timer field, shared manager image reference, two teasers, ten extra options controls, 489 installer destinations, separate Wine file trace and visible ending | Complete package, unabridged movies and sound, MBnet identity |
 | Presentation | [Optional Linux host](media.md), 1,180 candidate replacements per edition, 1,799 WAVs and 88 AVI audits across both editions | Player hardware, other releases, remaining sprite layouts and a standalone renderer |
-| Native boundary | One optional buffered read substitution at 0x004031A0 with a live shadow comparison | Remaining routines, standalone game and native playback |
+| Native boundary | [Typed inventory reads](inventory-reads.md) at 0x00411BA0 and the underlying buffer copy at 0x004031A0 | Remaining routines, standalone game and native playback |
 | Runtime | Seven ordinary-speed checks per build, same-edition save exchange, [32 fixed-step capture pairs, controlled reloads and exact synchronized saves](replay-audio.md) per edition | Speaker output, auxiliary timing, full manual play |
 
 Read the [comparison report](native-reads.md), including the earlier failing branch of the experiment. The [demo comparison](demo.md) and [separate Wine playback](demo.md#what-happened-by-the-van) are independent of the retail address maps. The [local tools](testing.md) expose comparisons without enabling a game launcher or a network listener.
@@ -27,7 +27,7 @@ The Italian declarations also predict 201 player animations, eight starting pose
 
 ## Next measurable comparison
 
-Preserve the search-based index as a cross-check. Measure the guest stream boundary for the observed inventory transfers. Check the effect on the cursor, destination, stack, register values and caller before proposing a typed substitution. Keep the read measurements separate from firing, consumption and later player actions.
+Preserve the search-based index as a cross-check. The two narrow substitutions handled the measured load paths. Compare the installed weapon state before and after one fixed input. Check active player, weapon identity, impact on ammunition and the next save. Treat loading and later gameplay as separate claims.
 
 Preserve the OpenDemolition separation between original data, a running reference and independently written native code. Use a shadow prediction before a live substitution. Record what was measured and include a failing test. The dispatch table contains aliases, generated stubs and library entries. Its size cannot serve as a percentage of native game code.
 

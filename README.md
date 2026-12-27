@@ -4,7 +4,7 @@ OpenMIB is a native C11 research project for the Windows PC data formats of *Men
 
 **Current scope** — the C reader follows [all six compiled file types](docs/file-walk.md) from their headers to the last byte. It reads the player and level tables, the [scene objects](docs/scene-objects.md), the [shot bodies](docs/shot-layout.md), [entry positions, lights and level footers](docs/scene-layout.md). It also reads the [Arctic saves from the test route](docs/replay-audio.md). Some fields remain opaque.
 
-The first [native substitution experiment](docs/native-reads.md) runs the portable buffered copy inside a separate Linux reference build. The new [replay controls](docs/replay-audio.md) isolate a timing difference that changed saved sound state even when every sampled frame matched. The reference still supplies gameplay, scripts, 3D rendering, playback and save writing. There is no standalone player yet.
+The [native buffered copy](docs/native-reads.md) and [typed icon and weapon transfers](docs/inventory-reads.md) run inside a separate Linux reference build. The [replay controls](docs/replay-audio.md) isolate a timing difference that changed saved sound state even when every sampled frame matched. The reference still supplies gameplay, scripts, 3D rendering, playback and save writing. There is no standalone player yet.
 
 **[Optional picture and sound enhancements](docs/media.md)** work in a locally linked Linux reference host. Try 2× final image filtering with an optional shadow lift, replacement texture pages and backdrops, 4× movie scaling at the original timing, or 48 kHz audio. Each is opt-in. The [recomp tracker manifest](.recomp.json) describes this project as a port in progress.
 
@@ -81,6 +81,8 @@ The [forward pass](docs/scene-objects.md) accounts for the 3,024,285 bytes prece
 The [file walk](docs/file-walk.md) reached EOF on 32 files per retail edition and eight from the demo. The two routes matched 2,194 additional file-level returns per edition. The Italian player declarations predict 201 animation records per retail edition. The demo already contains a version 1.00.22 player whose entire 20,230-byte body matches the version 1.00.37 retail counterpart.
 
 The two routes matched **228 icon assignments** in each edition and copy mode. The save route and reload added 62 and 30 respectively. The [Arctic save](docs/file-walk.md#why-the-save-has-two-more-icons) retains all 26 scene icons. Comparing the saved player's own animation records against all five players identifies K.
+
+The [second substitution](docs/inventory-reads.md) handled **2,616 field reads** directly per edition over both routes, save and reload. All 32 capture pairs, mixed PCM, timer events and save hashes matched. The optional media host can also use these reads during ordinary play.
 
 In the original buffered copy experiment, each edition exercised **1,786,938 buffered reads** across the two routes. In the shadow build the reference performed every read while OpenMIB checked the output. The hybrid ran the native implementation on every eligible call. Both recorded zero fallbacks and zero detected differences. The [test report](docs/native-reads.md) separates these results from checks on captures and saved games.
 

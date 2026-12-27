@@ -1,32 +1,13 @@
 /* Optional Linux x86-64 adapter for the pinned reference. Build either a
    shadow comparison or a native substitution, never both. Guest state stays
    out of the portable library. Only linear, non-overlapping copies qualify. */
-#include "openmib.h"
-#include "recomp_types.h"
-#include <errno.h>
-#include <inttypes.h>
-#include <stdatomic.h>
-
-#if defined(OM_SHADOW) == defined(OM_NATIVE)
-#error Select exactly one of OM_SHADOW or OM_NATIVE
+#include "guest_buffer.h"
+#ifdef OM_INVENTORY
+extern void om_inventory_finish(const char *mode);
 #endif
 
 static _Atomic uint64_t calls, copied, bytes, fallback, mismatches;
 extern void __real_sub_004031A0(void);
-
-static uint8_t *host(uint32_t p) {
-    return (uint8_t *)((uintptr_t)g_mem_base + p);
-}
-
-static uint32_t load_word(uint32_t p) {
-    uint32_t result;
-    memcpy(&result, host(p), sizeof result);
-    return result;
-}
-
-static int overlap(uint32_t a, uint32_t n, uint32_t b, uint32_t m) {
-    return n && m && (uint64_t)a + n > b && (uint64_t)b + m > a;
-}
 
 /* The observed EDX, EAX, ECX and arithmetic flag operands survive this
    boundary. The two scratch words below the entry ESP are visible too. */
@@ -131,6 +112,9 @@ static void finish(void) {
     const char *mode = "shadow";
 #else
     const char *mode = "native";
+#endif
+#ifdef OM_INVENTORY
+    om_inventory_finish(mode);
 #endif
     fprintf(stderr, "[openmib-copy] summary mode=%s calls=%" PRIu64 " copied=%" PRIu64
             " bytes=%" PRIu64 " fallback=%" PRIu64 " mismatches=%" PRIu64 "\n",

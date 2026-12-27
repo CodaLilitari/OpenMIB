@@ -187,6 +187,33 @@ class Details(unittest.TestCase):
             with self.assertRaises(ValueError):
                 shot_evidence.copy_report(text, "shadow")
 
+    def test_typed_receipts(self):
+        def receipt(mode, calls, size):
+            return (f"[openmib-copy] summary mode={mode} calls={calls} copied={calls} bytes={size} "
+                    "fallback=0 mismatches=0\n[openmib-icon] start=100\n[openmib-weapon] start=20\n"
+                    f"[openmib-fields] summary mode={mode} icons=6 weapons=8 bytes=87 fallback=0 mismatches=0")
+
+        a = receipt("shadow", 20, 100)
+        b = receipt("native", 6, 13)
+        left = {"frames": {"a": "x"}, "clock": {"ticks": 3}, "reader": 1, "inputs": 1,
+                "copy": shot_evidence.copy_report(a)}
+        right = {**left, "copy": shot_evidence.copy_report(b)}
+        self.assertEqual(right["copy"]["calls"], 6)
+        self.assertEqual(right["copy"]["transfers"], {"calls": 20, "bytes": 100})
+        self.assertTrue(compare_replay.comparison(left, right)["same_copy_totals"])
+        for bad in (receipt("native", 7, 13), receipt("native", 6, 14),
+                    receipt("native", 20, 100).split("[openmib-fields]")[0]):
+            self.assertFalse(compare_replay.comparison(
+                left, {**right, "copy": shot_evidence.copy_report(bad)})["same_copy_totals"])
+        for log in (a.replace("icons=6", "icons=5"), b.replace("weapons=8", "weapons=0"),
+                    a.replace("bytes=87", "bytes=88"), b.replace("mode=native", "mode=shadow", 1),
+                    a.replace("icon]", "other]"), b.replace("weapon]", "other]"),
+                    a + "\n[openmib-fields] mismatch", b.replace("fallback=0", "fallback=1"),
+                    a.replace("mismatches=0", "mismatches=1"), b[b.index("[openmib-icon]"):],
+                    receipt("shadow", 13, 100), receipt("shadow", 14, 86)):
+            with self.assertRaises(ValueError):
+                shot_evidence.copy_report(log)
+
 
 def words(*values):
     return struct.pack(f"<{len(values)}I", *values)

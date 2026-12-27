@@ -30,6 +30,7 @@ class Hooks:
         self.require_inventory = args.require_inventory
         self.require_icons = args.require_icons
         self.require_weapons = args.require_weapons
+        self.require_typed = args.require_typed
         self.require_sync = args.require_sync
         self.require_controls = args.require_controls
         self.copy_mode = args.copy_mode
@@ -170,7 +171,7 @@ class Hooks:
         verify.require(root is not None, "no replay directory configured")
         report = compare_replay.recheck(self.roots[edition], self.probe, edition, root,
                                         self.require_sync, self.require_controls, self.require_inventory,
-                                        self.require_icons, self.require_weapons)
+                                        self.require_icons, self.require_weapons, self.require_typed)
 
         def fields(name):
             return {m: {"part1": report[m + "_traces"][0]["file_reads"].get(name),
@@ -187,6 +188,8 @@ class Hooks:
                 "inventory": {m: report[m + "_traces"][0]["file_reads"] for m in compare_replay.MODES},
                 "icon_assignments": fields("icon_assignments"),
                 "weapon_assignments": fields("weapon_assignments"),
+                "transfers": {p: {m: pair[m]["copy"] for m in compare_replay.MODES}
+                              for p, pair in report["phases"].items()},
                 "save": report["save_comparison"], "saves": {
                     m: {"bytes": save[m]["save_bytes"], "sha256": save[m]["save_sha256"]}
                     for m in compare_replay.MODES},
@@ -226,6 +229,7 @@ def main():
     parser.add_argument("--require-prefixes", action="store_true")
     parser.add_argument("--require-files", action="store_true")
     parser.add_argument("--require-inventory", action="store_true", help="require inventory observations in configured traces and replays")
+    parser.add_argument("--require-typed", action="store_true", help="require typed adapters in replays")
     parser.add_argument("--require-weapons", action="store_true", help="require observed weapon settings")
     parser.add_argument("--require-icons", action="store_true", help="require observed icon fields in configured traces and replays")
     parser.add_argument("--require-sync", action="store_true", help="require synchronized replay receipts")
@@ -236,7 +240,7 @@ def main():
     if (args.require_inventory or args.require_icons or args.require_weapons) and not (
             args.it_replay or args.en_replay or args.it_traces or args.en_traces):
         parser.error("inventory observations need at least one trace pair or replay directory")
-    if (args.require_sync or args.require_controls) and not (args.it_replay or args.en_replay):
+    if (args.require_sync or args.require_controls or args.require_typed) and not (args.it_replay or args.en_replay):
         parser.error("replay requirements need --it-replay or --en-replay")
     hooks = Hooks(args)
     if args.serve:

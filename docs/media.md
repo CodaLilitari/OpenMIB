@@ -18,7 +18,7 @@ python3 -B "$OM/tools/play_media.py" --game-dir "$GAME" --host "$OUT/play" \
   --cd-dir "$DISC" --scale 2 --lang auto
 ```
 
-Flags before `--` control OpenMIB. After it come options for the reference. With no enhancement flags, the new host uses the original picture, WAVs, movie scaler and 44.1 kHz mixer. Remove individual flags to disable features. Use the untouched reference for an exact baseline. In the optional host, a real flip on the 640×480 indexed primary with a back buffer can reclaim presentation from an idle, unbuffered primary. This also fixes a windowed X11 stall with the enhancements off.
+Flags before `--` control OpenMIB. After it come options for the reference. Add `--inventory` to the link command for [experimental native reads](inventory-reads.md) during normal play. Omit it for the reference readers. With no enhancement flags, the new host uses the original picture, WAVs, movie scaler and 44.1 kHz mixer. Remove individual flags to disable features. Use the untouched reference for an exact baseline. In the optional host, a real flip on the 640×480 indexed primary with a back buffer can reclaim presentation from an idle, unbuffered primary. This also fixes a windowed X11 stall with the enhancements off.
 
 | Option | Effect |
 | --- | --- |
