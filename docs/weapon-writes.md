@@ -1,6 +1,6 @@
 # Writing saved weapon settings
 
-**The Linux comparison build can now write all eight fields of a weapon settings record.** This experiment is confined to the `writes` link and fresh, private test saves. The Windows installer, ordinary Linux player and [v0.1.0 release](https://github.com/CodaLilitari/OpenMIB/releases/tag/v0.1.0) continue to use the reference save writer.
+**The Linux comparison build can now write all eight fields of a weapon settings record.** This experiment is confined to the `writes` and [`triggers`](empty-trigger.md) links and fresh, private test saves. The Windows installer, ordinary Linux player and [v0.1.0 release](https://github.com/CodaLilitari/OpenMIB/releases/tag/v0.1.0) continue to use the reference save writer.
 
 ## Scope of the substitution
 

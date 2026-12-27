@@ -23,11 +23,19 @@ The optional Linux `files` build checks the consumer of each transfer through `0
 
 ## Predicting the values from local sources
 
-For each retail edition, the verifier compares **66 compiled records** in ten standalone weapons, five players and eight levels with 23 type-41 declarations in the Italian material. Matching uses the fixed-width name and effect, ammunition, maximum, kickback, the unlimited marker and attack variation. The count and the unlimited declaration can coexist. The reader also preserves a starting count above the declared maximum in one record.
+For each retail edition, the verifier compares **66 compiled records** in ten standalone weapons, five players and eight levels with 23 type-41 declarations in the Italian material. Matching uses the fixed-width name and effect, ammunition, maximum, kickback, the unlimited marker, attack variation and both sound filename fields. The count and the unlimited declaration can coexist. The reader also preserves a starting count above the declared maximum in one record.
 
 The two SMG declarations differ by the presence of `takeable` after comments and spacing are removed. The standalone weapon and the three Amazon instances differ at only two bytes of the 9,901-byte body. Bit 6 at offset 76 and the word at 140 both match that declaration in all 66 records. Using these as additional observations separates the two SMG candidates. Of the 66 records, 41 match the marker and 15 match the unlimited-ammunition declaration.
 
 That gives **65 single-path matches**. The remaining record matches three byte-identical sources, `shotgun.wpn`, `shotgun.itm` and `common/shotgun.dat` under `data`. The evidence cannot identify which copy a compiler opened. The demo's eight records split evenly between the two pistol declarations. These are static comparisons with the local material.
+
+## Firing and empty sounds
+
+Two 50-byte records follow the 54 settings bytes. Measured from the start of the settings, the firing filename occupies bytes 90–102 inclusive and the empty filename occupies 140–152. The [source check](../tools/item_evidence.py) compares each full 13-byte field, including padding. It reads the declarations as data and never follows their paths.
+
+All 23 declarations specify a firing sound. The four marked unlimited omit the empty sound. In each retail edition all 66 firing slots matched, all 51 finite weapons had the declared empty slot, and the 15 unlimited weapons had 13 zero bytes there. The eight demo pistol records matched both fields. This describes the pinned inputs. Custom data may differ.
+
+The [empty-trigger experiment](empty-trigger.md) checks which object the player actually invokes.
 
 ## Replay evidence
 

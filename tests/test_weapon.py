@@ -43,6 +43,61 @@ class WeaponTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 weapon.activations(start+''.join(sequence)+end, 'shadow', 'ny_empty')
 
+    def test_short_empty_press(self):
+        log = ('[script] +12.60s keydown UP (0x26)\n'
+               '[openmib-empty] tick=219131 stages=123 flags=4 frame=4 sound=abc0123456789def state=0123456789abcdef\n'
+               '[openmib-empty] tick=220311 stages=123 flags=4 frame=4 sound=abc0123456789def state=fedcba9876543210\n'
+               '[snap] pressed -> test\n'
+               '[openmib-empty] summary mode=native handled=2 other=0 fallback=0 mismatches=0\n')
+        self.assertIsNone(weapon.empty_checks('', 'native', 'dry', 'abc0123456789def'))
+        result = weapon.empty_checks(log, 'native', 'dry', 'abc0123456789def')
+        self.assertEqual([event['tick'] for event in result['events']], [219131, 220311])
+        for a, b in [('219131', '219132'), ('123 flags', '132 flags'), ('flags=4', 'flags=6'),
+                     ('frame=4', 'frame=0'), ('abc0', 'aac0'), ('789a', '789g'), ('UP', 'ALT'), ('pressed', 'aimed'),
+                     ('fallback=0', 'fallback=1'), ('handled=2', 'handled=0'), ('other=0', 'other=1'),
+                     ('mismatches=0', 'mismatches=1'), ('mode=native', 'mode=shadow')]:
+            with self.subTest(change=a), self.assertRaises(ValueError):
+                weapon.empty_checks(log.replace(a, b), 'native', 'dry', 'abc0123456789def')
+        for data, phase in [(log+log, 'dry'), (log, 'ny_again'), (log, 'ny_empty')]:
+            with self.assertRaises(ValueError):
+                weapon.empty_checks(data, 'native', phase, 'abc0123456789def')
+
+    def test_held_empty_groups(self):
+        def group(first, count):
+            return ''.join(f'[openmib-empty] tick={first+1180*i} stages=123 flags=4 frame=4 '
+                           'sound=abc0123456789def state=0123456789abcdef\n' for i in range(count))
+        start = ('[script] +11.30s keydown UP (0x26)\n'
+                 '[openmib-use] tick=707371 before=1 after=0 effects=123 state=0123456789abcdef\n')
+        split = '[snap] settled -> test\n[script] +40.10s keydown UP (0x26)\n'
+        end = ('[snap] last -> test\n'
+               '[openmib-empty] summary mode=shadow handled=40 other=60 fallback=0 mismatches=0\n')
+        a, b = group(732151, 34), group(788791, 6)
+        result = weapon.empty_checks(start+a+split+b+end, 'shadow', 'ny_empty', 'abc0123456789def')
+        self.assertEqual(len(result['events']), 40)
+        for data in [start+a+b+split+end, start+a+split+end, a+start+split+b+end,
+                     start+a+split+b+end.replace('other=60', 'other=40')]:
+            with self.assertRaises(ValueError):
+                weapon.empty_checks(data, 'shadow', 'ny_empty', 'abc0123456789def')
+
+    def test_preserve_sound_bytes(self):
+        data = bytearray(200)
+        row = {'weapons': [[1, 25, 200]]}
+        data[115:128] = b'12345678901A\0'
+        data[165:178] = b'12345678901B\0'
+        pairs = weapon.action.weapon_sounds(bytes(data), row)
+        self.assertEqual(pairs, [(b'12345678901A\0', b'12345678901B\0')])
+        data[177] = 1
+        self.assertNotEqual(pairs, weapon.action.weapon_sounds(data, row))
+        with self.assertRaises(ValueError):
+            weapon.action.weapon_sounds(data, {'weapons': [[1, 25, 177]]})
+
+    def test_missing_hook(self):
+        report = {'events': [], 'other': 0}
+        with self.assertRaises(ValueError):
+            weapon.empty_total([{'native': {'empty': report}, 'shadow': {'empty': None}}])
+        with self.assertRaises(ValueError):
+            weapon.empty_total([{'native': {'empty': report}, 'shadow': {'empty': {}}}])
+
     def test_slot_order(self):
         first = '[io] READ  "C:\\SAVES\\Save0000.MiB"\n'
         second = first.replace('0000', '0001')

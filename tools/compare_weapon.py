@@ -4,6 +4,7 @@ import sys
 
 import compare_action as action
 import compare_replay as replay
+import file_trace
 import save_evidence as save
 import store_evidence
 from shot_evidence import expect
@@ -105,6 +106,66 @@ def activations(log, mode, phase):
     return result
 
 
+def empty_key(original):
+    # Use the first weapon's second sound field from the pinned level.
+    _, _, _, _, sounds = original
+    _, empty = sounds[0]
+    return file_trace.fingerprint(empty)
+
+
+def empty_checks(log, mode, phase, expected_sound):
+    """Older action links omit the hook. A present hook must account for every call."""
+    lines = log.splitlines()
+    rows = [(n, line) for n, line in enumerate(lines) if line.startswith('[openmib-empty]')]
+    if not rows:
+        return None
+    expected = []
+    if phase == 'ny_empty':
+        expected = [732151+1180*i for i in range(34)] + [788791+1180*i for i in range(6)]
+    elif phase == 'dry':
+        expected = [219131, 220311]
+    other = {'ny_empty': 60, 'ny_fire': 3, 'ny_again': 3}.get(phase, 0)
+    expect(len(rows) == len(expected)+1 and rows[-1][1] ==
+           f'[openmib-empty] summary mode={mode} handled={len(expected)} other={other} fallback=0 mismatches=0',
+           f'{phase}: missing or unexpected attack calls, fallback or mismatch')
+    events = []
+    for (_, line), tick in zip(rows, expected):
+        m = re.fullmatch(rf'\[openmib-empty\] tick={tick} stages=123 flags=4 frame=4 '
+                         r'sound=([0-9a-f]{16}) state=([0-9a-f]{16})', line)
+        expect(m and m[1] == expected_sound, 'changed empty-trigger timing, order, flags, frame or sound')
+        events.append({'tick': tick, 'sound': m[1], 'state': m[2]})
+    if events:
+        up = [i for i, line in enumerate(lines) if re.match(r'^\[script\] \+\d+\.\d+s keydown UP ', line)]
+
+        def position(prefix):
+            found = [i for i, line in enumerate(lines) if line.startswith(prefix)]
+            expect(len(found) == 1, 'missing or repeated empty-trigger marker')
+            return found[0]
+
+        if phase == 'ny_empty':
+            expect(len(up) == 2 and up[0] < position('[openmib-use] tick=707371 ') < rows[0][0] and
+                   rows[33][0] < position('[snap] settled ->') < up[1] < rows[34][0] and
+                   rows[39][0] < position('[snap] last ->') < rows[-1][0],
+                   'empty checks crossed the last shot or the second press')
+        else:
+            expect(len(up) == 1 and up[0] < rows[0][0] < rows[1][0] <
+                   position('[snap] pressed ->') < rows[-1][0], 'empty checks outside short press')
+    return {'events': events, 'other': other}
+
+
+def empty_total(pairs):
+    present = set()
+    total = 0
+    for pair in pairs:
+        observed = pair['native']['empty']
+        expect(observed == pair['shadow']['empty'], 'different empty-trigger state')
+        present.add(observed is not None)
+        if observed is not None:
+            total += len(observed['events'])
+    expect(len(present) == 1, 'mixed instrumented and uninstrumented attack logs')
+    return total if True in present else None
+
+
 def check_slots(directory, inputs, count):
     expect(0 <= len(inputs) <= count and count in (1, 2), 'unexpected slot count')
     expected = [replay.slot(directory, i) for i in range(count)]
@@ -160,7 +221,9 @@ def experiment(output, hosts, game, probe, ed, original, phase, sources, start, 
         written, state = action.check_state(payload, probe, original, spent)
         if not second:
             store_evidence.match(row.get('stores'), payload, written)
-        uses = activations(log, mode, 'dry' if press and start == 20 else phase)
+        attempt = 'dry' if press and start == 20 else phase
+        uses = activations(log, mode, attempt)
+        row['empty'] = empty_checks(log, mode, attempt, empty_key(original))
         expect(start + len(uses) == spent, 'shot count disagrees with loaded and written inventory')
         if held:
             detail = action.check_log(log, True, original[0], held=True)
@@ -188,7 +251,9 @@ def run(game, probe, root, hosts=None, load_script=None):
             for mode in replay.MODES:
                 directory = root / name / (phase + '-' + mode)
                 check_slots(directory, [], 1)
-                pair[mode]['uses'] = activations(action.loadlog(directory), mode, phase)
+                log = action.loadlog(directory)
+                pair[mode]['uses'] = activations(log, mode, phase)
+                pair[mode]['empty'] = empty_checks(log, mode, phase, empty_key(original))
             expect(pair['shadow']['uses'] == pair['native']['uses'], 'different first shot ABI')
 
     for name, phase, spent, source in (
@@ -213,6 +278,7 @@ def run(game, probe, root, hosts=None, load_script=None):
     a, b = data['dry_idle']['ny_resume']['native'], data['dry_fire']['ny_again']['native']
     expect(a['state'] == b['state'] and a['frames'] == b['frames'] and
            a['mixer']['pcm']['order'] != b['mixer']['pcm']['order'], 'unexpected empty-trigger response')
+    result['empty_checks_per_mode'] = empty_total(p for block in data.values() for p in block.values())
     result['weapon_writes'] = store_evidence.summary(p for block in data.values() for p in block.values())
     result['captures_compared'] = sum(p['comparison']['capture_count']
                                       for group in data.values() for p in group.values())
@@ -223,6 +289,6 @@ def run(game, probe, root, hosts=None, load_script=None):
 
 if __name__ == '__main__':
     try:
-        action.main(run, __doc__)
+        action.main(run, __doc__, triggers=True)
     except (OSError, ValueError, KeyError, IndexError) as exc:
         sys.exit('Weapon comparison: ' + str(exc))

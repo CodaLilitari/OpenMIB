@@ -11,6 +11,11 @@ if [[ $# == 6 && $6 == check-use && $2 == shadow ]]; then
     check_use=1
     set -- "$1" "$2" "$3" "$4" "$5" inventory
 fi
+triggers=
+if [[ $# == 6 && $6 == triggers ]]; then
+    triggers=1
+    set -- "$1" "$2" "$3" "$4" "$5" writes
+fi
 writes=
 if [[ $# == 6 && $6 == writes ]]; then
     if [[ $2 != fixed-sync-shadow && $2 != fixed-sync-native ]]; then
@@ -35,7 +40,7 @@ if [[ $# == 6 && $6 == inventory ]]; then
     set -- "$1" "$2" "$3" "$4" "$5" files
 fi
 if [[ $# != 5 && ( $# != 6 || ( $6 != ranges && $6 != prefixes && $6 != files ) ) ]]; then
-    echo "Usage: bash link_reference.sh {it|en} {observe|shadow|native|fixed-shadow|fixed-native|fixed-mix-shadow|fixed-mix-native|fixed-sync-shadow|fixed-sync-native} OBJ PCRECOMP OUTPUT [ranges|prefixes|files|inventory|actions|check-use|writes]" >&2
+    echo "Usage: bash link_reference.sh {it|en} {observe|shadow|native|fixed-shadow|fixed-native|fixed-mix-shadow|fixed-mix-native|fixed-sync-shadow|fixed-sync-native} OBJ PCRECOMP OUTPUT [ranges|prefixes|files|inventory|actions|check-use|writes|triggers]" >&2
     exit 2
 fi
 root=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -53,6 +58,13 @@ if [[ $out == "$root"/* || -e $5 || -L $5 || ! -d $(dirname "$out") ]]; then
     exit 2
 fi
 extra=()
+if [[ -n $triggers ]]; then
+    extra+=(-DOM_TRIGGERS "$root/tools/empty_trigger.c" -Wl,--wrap=sub_00402870 -Wl,--wrap=sub_0040FCC0)
+    case $1 in
+        it) extra+=(-Wl,--wrap=sub_0042CF40 -Wl,--wrap=sub_0043A8C0) ;;
+        en) extra+=(-Wl,--wrap=sub_0042CF50 -Wl,--wrap=sub_0043A8D0) ;;
+    esac
+fi
 if [[ -n $writes ]]; then
     extra+=(-DOM_WRITES -Wl,--wrap=sub_00411CD0 "$root/tools/weapon_store.c")
 fi

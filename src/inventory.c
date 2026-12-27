@@ -57,6 +57,15 @@ const char *om_write_weapon_settings(uint8_t *data, size_t length, size_t offset
     return NULL;
 }
 
+uint32_t om_weapon_available(const om_weapon_settings *weapon) {
+    if (!weapon) return 0;
+    return weapon->byte_a ? weapon->maximum : weapon->ammo;
+}
+
+int om_empty_trigger(const om_weapon_settings *weapon, uint32_t actor_flags) {
+    return weapon && (actor_flags & 2u) && !om_weapon_available(weapon);
+}
+
 int om_weapon_use(om_weapon_settings *weapon) {
     if (!weapon) return 0;
     /* Empty and unlimited is a distinct early success in the PC routine.

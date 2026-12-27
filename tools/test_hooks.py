@@ -32,6 +32,7 @@ class Hooks:
         self.require_weapons = args.require_weapons
         self.require_typed = args.require_typed
         self.require_writes = args.require_writes
+        self.require_triggers = args.require_triggers
         self.require_sync = args.require_sync
         self.require_controls = args.require_controls
         self.copy_mode = args.copy_mode
@@ -216,6 +217,8 @@ class Hooks:
         report = compare_weapon.run(game, self.probe, external(root, game))
         verify.require(report["edition"] == edition, "incorrect action edition")
         verify.require(not self.require_writes or report["weapon_writes"], "missing settings writer")
+        verify.require(not self.require_triggers or report["empty_checks_per_mode"] == 42,
+                       "missing empty-trigger checks")
         phases = {}
         for name, group in report["phases"].items():
             phases[name] = {}
@@ -226,12 +229,14 @@ class Hooks:
                     "captures": pair["comparison"]["capture_count"],
                     "remaining": state["remaining"], "sha256": state["sha256"],
                     "ticks": [event["tick"] for event in row["uses"]],
+                    "empty_ticks": [e["tick"] for e in row["empty"]["events"]] if row["empty"] else None,
                     "cursor_queries": row["mixer"]["cursor_queries"],
                     "changed_pixels": row.get("changed_pixels"),
                 }
         return {"edition": edition, "ok": True, "source": "saved action files",
                 "capture_count": report["captures_compared"],
                 "activations_per_mode": report["activations_per_mode"],
+                "empty_checks_per_mode": report["empty_checks_per_mode"],
                 "weapon_writes": report["weapon_writes"], "phases": phases}
 
     def check_smoke(self, edition: Edition) -> dict:
@@ -264,6 +269,7 @@ def main():
     parser.add_argument("--require-files", action="store_true")
     parser.add_argument("--require-inventory", action="store_true", help="require inventory observations in configured traces and replays")
     parser.add_argument("--require-typed", action="store_true", help="require typed adapters in replays")
+    parser.add_argument("--require-triggers", action="store_true", help="verify empty-trigger calls in actions")
     parser.add_argument("--require-writes", action="store_true", help="verify weapon writes in replays")
     parser.add_argument("--require-weapons", action="store_true", help="require observed weapon settings")
     parser.add_argument("--require-icons", action="store_true", help="require observed icon fields in configured traces and replays")
@@ -275,6 +281,8 @@ def main():
     if (args.require_inventory or args.require_icons or args.require_weapons) and not (
             args.it_replay or args.en_replay or args.it_traces or args.en_traces):
         parser.error("inventory observations need at least one trace pair or replay directory")
+    if args.require_triggers and not (args.it_actions or args.en_actions):
+        parser.error("trigger checks need --it-actions or --en-actions")
     if args.require_writes and not (args.it_actions or args.en_actions or args.it_replay or args.en_replay):
         parser.error("write checks need a saved action or replay directory")
     if (args.require_sync or args.require_controls or args.require_typed) and not (

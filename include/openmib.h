@@ -111,6 +111,11 @@ const char *om_read_weapon_settings(const uint8_t *data, size_t length, size_t o
 const char *om_write_weapon_settings(uint8_t *data, size_t length, size_t offset,
                                      const om_weapon_settings *in);
 
+/* The actor sees the maximum instead of the stored count for an unlimited
+   weapon. No weapon reads as zero but takes a separate unarmed branch. */
+uint32_t om_weapon_available(const om_weapon_settings *weapon);
+int om_empty_trigger(const om_weapon_settings *weapon, uint32_t actor_flags);
+
 /* One weapon activation after the actor has decided to fire. Returns nonzero
    when accepted. The caller owns timing, clearing byte_b, and visual effects. */
 int om_weapon_use(om_weapon_settings *weapon);

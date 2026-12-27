@@ -118,6 +118,20 @@ This compiles the patched decoder and attaches a simulated clock and audio sink.
 
 `TDL.AVI` was silent on both discs. Across the other 86 files output length was within one sample frame of the expected conversion. The maximum absolute sample value was 30,800. This measures the decoder. Playback under a real graphics driver or sound device can still differ.
 
+## Holding the trigger with different sound settings
+
+We replayed the [20-shot route](weapon-use.md) on separate synchronized Linux media hosts with `--actions`. Each setting used the same scripts, editions and two host modes. The nine captures, complete save, firing ticks and mixer trace agreed between modes within each setting. The last shot occurred at the same controlled tick under all three settings.
+
+| Mode | Peak absolute output | UK full-scale samples | Italian full-scale samples |
+| --- | ---: | ---: | ---: |
+| Original 44.1 kHz | 32,768 | 8,080 | 8,128 |
+| Original clips with `--mix48` | 30,800 | 0 | 0 |
+| 48 kHz bank, 2× pages and Detail | 30,800 | 0 | 0 |
+
+The [test mixer](../tools/replay_audio.c) counts individual output samples whose magnitude reaches 32,767 or more. The [limiter](../src/media.c) separately counts **input frames** above unity. Those counts were 971 and 985 with original clips at 48 kHz and 193 and 209 with the enhanced settings. The two counters measure different things. These figures describe a software run. They do not measure perceived quality or physical speaker output.
+
+Changing only the mixer preserved all 528,643 save bytes. With the bank, pages and Detail enabled, 309 bytes differed per edition, all within the 76,800-byte preview area at offset 138. The [reader](file-walk.md) treats that region as opaque. The header, level name and everything from the embedded player tag at 76,938 through the end matched. We loaded each original save with enhanced settings and each enhanced save with original settings. Both editions kept the input slot intact, took no live shot on the empty press and saved zero rounds to the next slot.
+
 ## Check the integration
 
 Build two hosts from the same inputs by adding `--compare fixed-sync-shadow` and `--compare fixed-sync-native` to the link command, with different output paths. Follow the [synchronized replay recipe](replay-audio.md#repeat-with-local-files) with those two binaries. Pass identical pack arguments to the replay tool, for example `--audio "$OUT/audio" --textures "$OUT/textures" --picture detail`. The fixed-step routes skip movies. Use the movie test above and a separate ordinary-speed run with `--movies` for the movie path.

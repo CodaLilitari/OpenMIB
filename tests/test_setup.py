@@ -291,6 +291,7 @@ class LauncherTests(unittest.TestCase):
                              {'data/editions.json','data/setup.json','data/release.json'})
             self.assertIn('Setup.pyw', files)
             self.assertIn('tools/weapon_bridge.c', files)
+            self.assertIn('tools/weapon_guest.h', files)
             self.assertTrue(all(x['url'].startswith('https://') and len(x['sha256']) == 64
                                 and x['size'] > 0 for x in kit.PACKAGES.values()))
         self.assertIsNone(kit.selected('reference', 'docs/capture.png'))

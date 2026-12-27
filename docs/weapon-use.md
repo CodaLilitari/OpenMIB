@@ -31,7 +31,7 @@ The [runner](../tools/compare_weapon.py) starts fresh processes for each phase. 
 The 83 capture pairs, corresponding whole saves, mixer fingerprints, event clocks, cursor queries, timer callbacks and field observations agreed. Each tested activation produced the same three effects in the same order with matching state fingerprints. There were no delegated activations or postcondition mismatches on these routes. Repeating the comparison in both editions gave the same slot digests. As a third control, linking without any activation hook also matched the 83 captures and 21 slot comparisons per edition. As in the [earlier timing work](replay-audio.md), incidental clock polling varied. The action ticks and final virtual times agreed.
 
 * The first use occurred at tick 214131, then every 25960 ticks through 707371 on the held route. The second press in the fresh reload process reached the routine at tick 220311. Each tick represents 50 µs on the controlled clock. Real-time firing rates can differ.
-* The empty press never reached the weapon routine. It still changed the audio. The two empty-load routes made 14 vs 21 cursor queries and produced different PCM fingerprints, identical images and identical saves. No claim about the identity of the sample follows from that.
+* The empty press never reached the weapon routine. It still changed the audio. The two empty-load routes made 14 vs 21 cursor queries and produced different PCM fingerprints, identical images and identical saves. A [separate caller comparison](empty-trigger.md) traced both calls after a short empty press and substituted that branch in C.
 * The runner checked New York shot 1091, Agent J's complete animation block, 30 icons and all ten settings records. The loaded second slot had two preview opens and one full read. Movement changed 86,578 pixels on the 640×480 capture in every second-slot reload.
 
 | Save | Bytes | SHA-256 |
@@ -41,7 +41,7 @@ The 83 capture pairs, corresponding whole saves, mixer fingerprints, event clock
 | UK held to empty | 528,643 | `c98c7374d0465c6c857c85bf54adcf39dc6b9487415cac2bc7d5013dbecccfb0` |
 | Italian held to empty | 528,643 | `689a6f1b7835e6ce1bdec0e2675fd42d02426211f90d214769071f38a8fdd296` |
 
-The separate [isolated check](../tests/linked_weapon.c) called each edition's actual translated routine on 192 synthetic states. It varied 12 counts including values above the maximum and the high bit, and four values each for the unlimited and active flags. It compared the result, stack balance, actor and memory outside 32 bytes of stack scratch. There was no input or effect object. These checks do not show that a player can reach those states.
+The separate [isolated check](../tests/linked_weapon.c) called each edition's actual translated routine on 192 synthetic states. It varied 12 counts including values above the maximum and the high bit, and four values each for the unlimited and active flags. It compared the result, stack balance, actor and memory outside 32 bytes of stack scratch. The count routine matched the same states and an additional unarmed case. There was no input or effect object. These checks do not show that a player can reach those states.
 
 On the separate enhanced Linux route, both links used 48 kHz sound, 2× texture pages and the Detail filter. Each edition matched all seven first-shot images, all save bytes and the mixer fingerprint. The host recorded 28 audio replacements and 35 page applications. Output peaked at 30,800 with zero full-scale samples.
 

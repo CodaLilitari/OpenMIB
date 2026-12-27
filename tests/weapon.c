@@ -38,6 +38,19 @@ int main(void) {
     }
     CHECK(!om_weapon_use(&w) && !w.ammo && !w.byte_b);
     CHECK(!om_weapon_use(NULL));
+    CHECK(om_weapon_available(NULL) == 0);
+    CHECK(!om_empty_trigger(NULL, 6));
+    CHECK(om_empty_trigger(&w, 2) && om_empty_trigger(&w, UINT32_MAX));
+    CHECK(!om_empty_trigger(&w, 4) && !om_empty_trigger(&w, 0));
+    w.byte_a = 255;
+    CHECK(om_weapon_available(&w) == 99 && !om_empty_trigger(&w, 6));
+    w.maximum = 0;
+    w.ammo = 20;
+    CHECK(om_weapon_available(&w) == 0 && om_empty_trigger(&w, 6));
+    w.byte_a = 0;
+    CHECK(om_weapon_available(&w) == 20 && !om_empty_trigger(&w, 6));
+    w.ammo = 0;
+    w.maximum = 99;
     w.byte_a = 1;
     CHECK(om_weapon_use(&w) && !w.ammo && !w.byte_b);
     w.ammo = 8;

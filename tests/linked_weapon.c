@@ -4,18 +4,33 @@
 #include <sys/mman.h>
 #if defined(OM_EN)
 #define REFERENCE sub_0042F930
+#define AVAILABLE sub_0042C4B0
 #elif defined(OM_IT)
 #define REFERENCE sub_0042F920
+#define AVAILABLE sub_0042C4A0
 #else
 #error Select the PC edition
 #endif
 
 extern void REFERENCE(void);
+extern void AVAILABLE(void);
 enum { ACTOR = 1024, TOOL = 8192, SP = 65536, AMMO = 5000, MAXIMUM = 5004, INFINITE = 5012, ACTIVE = 5016 };
 static uint8_t expected[68000];
+enum { EQUIPPED = 5256 };
 
 static void set32(uint8_t *at, unsigned offset, uint32_t word) {
     memcpy(at+offset, &word, 4);
+}
+
+static int check_count(uint8_t *memory, const om_weapon_settings *weapon) {
+    set32(memory,ACTOR+EQUIPPED,weapon ? TOOL : 0);
+    memcpy(expected,memory,sizeof expected);
+    g_esp = SP;
+    g_ecx = ACTOR;
+    g_eax = 0xcccccccc;
+    AVAILABLE();
+    return g_esp == SP+4 && g_eax == om_weapon_available(weapon) &&
+           !memcmp(memory,expected,sizeof expected);
 }
 
 int __wrap_main(void) {
@@ -32,6 +47,7 @@ int __wrap_main(void) {
         return 2;
     }
     g_mem_base = (ptrdiff_t)(uintptr_t)memory;
+    if (!check_count(memory,NULL)) return 1;
     for (size_t i=0; i<sizeof rounds/sizeof *rounds; ++i)
         for (size_t j=0; j<sizeof flags; ++j)
             for (size_t k=0; k<sizeof flags; ++k) {
@@ -43,6 +59,11 @@ int __wrap_main(void) {
                 set32(memory,TOOL+MAXIMUM,result.maximum);
                 set32(memory,TOOL+INFINITE,unlimited);
                 set32(memory,TOOL+ACTIVE,active);
+                if (!check_count(memory,&result)) {
+                    fprintf(stderr,"Different actor count for rounds=%" PRIu32 " infinite=%u\n",
+                            rounds[i], unlimited);
+                    return 1;
+                }
                 g_esp = SP;
                 g_ecx = TOOL;
                 g_esi = ACTOR;
@@ -65,6 +86,6 @@ int __wrap_main(void) {
                 ++total;
             }
     munmap(memory,sizeof expected);
-    printf("Matched %u isolated weapon uses\n",total);
+    printf("Matched %u isolated weapon uses and %u actor counts\n",total,total+1);
     return 0;
 }

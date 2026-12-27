@@ -40,6 +40,15 @@ def schedule(fire):
 """.encode('ascii')
 
 
+def weapon_sounds(data, row):
+    """Two fixed 13-byte fields, including padding. Never open names taken from a save."""
+    result = []
+    for start, at, end, *_ in row['weapons']:
+        expect(0 < start < at and at+155 < end <= len(data), 'invalid weapon sound window')
+        result.append((data[at+90:at+103], data[at+140:at+153]))
+    return result
+
+
 def reference(game, probe, ed):
     indexes, _, _, (blocks, _, _) = save.startup(game, probe, ed)
     files = verify.read_tree(game)
@@ -50,11 +59,13 @@ def reference(game, probe, ed):
         expect(verify.digest(raw) == pins[name], 'changed New York or pistol source')
         row = verify.inspect_file(probe, name, raw, verify.inspect_payload(probe, name, raw))
         indexes[name] = row
-        originals.append((save.icon_bodies(raw, row), [w[3:] for w in row['weapons']]))
-    (icons, weapons), (pistol, settings) = originals
+        originals.append((save.icon_bodies(raw, row), [w[3:] for w in row['weapons']], weapon_sounds(raw, row)))
+    (icons, weapons, sounds), (pistol, settings, pair) = originals
     expect(len(icons) == 30 and icons[:2] == pistol and len(weapons) == 10
            and weapons[:1] == settings and weapons[0][:2] == [20, 99], 'unexpected starting inventory')
-    return indexes, blocks, icons, weapons
+    expect(sounds[:1] == pair and sounds[0][0] != sounds[0][1] and all(any(s) for s in sounds[0]),
+           'unexpected starting pistol sounds')
+    return indexes, blocks, icons, weapons, sounds
 
 
 def check_ammo(weapons, actual, fired):
@@ -66,7 +77,7 @@ def check_ammo(weapons, actual, fired):
 
 
 def check_state(data, probe, reference, fire):
-    indexes, blocks, icons, weapons = reference
+    indexes, blocks, icons, weapons, sounds = reference
     row, summary = save.inspect(probe, data)
     expect((summary['level'], summary['shot']) == ('NEWYORK', 1091), 'wrong saved location')
     player = player_evidence.read(data, row)
@@ -74,6 +85,7 @@ def check_state(data, probe, reference, fire):
     expect(matches == ['agentjny'], 'wrong or ambiguous player')
     expect(save.icon_bodies(data, row) == icons, 'changed equipment or scene icons')
     expect(len(player['animations']) == 39 and len(player['block']) == 5434, 'changed player animation')
+    expect(weapon_sounds(data, row) == sounds, 'changed weapon sounds in save')
     remaining = check_ammo(weapons, [w[3:] for w in row['weapons']], fire)
     summary.update(player=matches[0], animations=len(player['animations']), icons=len(icons),
                    weapons=len(weapons), remaining=remaining)
@@ -179,7 +191,7 @@ def run(game, probe, root, hosts=None, load_script=None):
     return result
 
 
-def main(compare_run=run, description=__doc__):
+def main(compare_run=run, description=__doc__, *, triggers=False):
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument('--game-dir', type=Path, required=True)
     parser.add_argument('--probe', type=Path, required=True)
@@ -189,6 +201,8 @@ def main(compare_run=run, description=__doc__):
     parser.add_argument('--load-script', type=Path)
     parser.add_argument('--recheck', action='store_true')
     parser.add_argument('--require-writes', action='store_true', help='verify saved weapon transfers')
+    if triggers:
+        parser.add_argument('--require-triggers', action='store_true', help='verify empty-trigger calls')
     args = parser.parse_args()
     game = args.game_dir.resolve(strict=True)
     root = external(args.out, game)
@@ -203,6 +217,8 @@ def main(compare_run=run, description=__doc__):
         load = args.load_script.read_bytes()
     result = compare_run(game, args.probe.resolve(strict=True), root, hosts, load)
     expect(not args.require_writes or result['weapon_writes'], 'missing settings writer')
+    if triggers and args.require_triggers:
+        expect(result['empty_checks_per_mode'] == 42, 'missing empty-trigger checks')
     print(json.dumps(result, indent=2))
 
 

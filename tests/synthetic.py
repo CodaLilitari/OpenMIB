@@ -1079,7 +1079,7 @@ class PlayerTables(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "test.wpn"
             text = ("Object 41 TEST\nAmmo 20\nAmmoMax 10\nWeaponEffect Data\\test.dat\n"
-                    "Ammo unlimited\nAttackVariation 2\nTakeable\n")
+                    "Ammo unlimited\nAttackVariation 2\nTakeable\nSoundFire Audio\\fire.wav\n")
             path.write_text(text)
             index = item_evidence.weapon_catalog({"test.wpn": path})
             raw = bytearray(320)
@@ -1088,13 +1088,26 @@ class PlayerTables(unittest.TestCase):
             raw[141] = 1
             struct.pack_into("<iifBBii", raw, 160, 20, 10, 0., 1, 0, 2, 3)
             raw[182:190] = b"TEST.DAT"
+            raw[250:258] = b"FIRE.WAV"
             row = {"weapons": [[1, 160, 320]]}
             self.assertEqual(item_evidence.compare_weapons(raw, row, index), [(("test.wpn",), True, 1)])
-            for offset in (1, 77, 141, 160, 164, 170, 172, 174, 182):
+            for offset in (1, 77, 141, 160, 164, 170, 172, 174, 182, 250, 262, 300, 312):
                 bad = raw.copy()
                 bad[offset] ^= 64
                 with self.assertRaises(ValueError):
                     item_evidence.compare_weapons(bad, row, index)
+            path.write_text(text.replace("Ammo unlimited\n", "SoundEmpty Audio\\empty.wav\n"))
+            finite = item_evidence.weapon_catalog({"test.wpn": path})
+            raw[172] = 0
+            with self.assertRaises(ValueError):
+                item_evidence.compare_weapons(raw, row, finite)
+            raw[300:309] = b"EMPTY.WAV"
+            self.assertEqual(item_evidence.compare_weapons(raw, row, finite), [(("test.wpn",), True, 0)])
+            raw[250:263], raw[300:313] = raw[300:313], raw[250:263]
+            with self.assertRaises(ValueError):
+                item_evidence.compare_weapons(raw, row, finite)
+            with self.assertRaises(ValueError):
+                item_evidence.compare_weapons(raw, {"weapons": [[1, 160, 312]]}, finite)
             path.write_text(text + "Ammo 21\n")
             with self.assertRaises(ValueError):
                 item_evidence.weapon_catalog({"test.wpn": path})

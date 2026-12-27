@@ -49,7 +49,10 @@ def weapon_catalog(sources):
         numbers = struct.pack("<iifBi", int(values["ammo"][1]), int(values["ammomax"][1]),
                               kick, "unlimited" in values, int(values["attackvariation"][1]))
         takeable = any(row and row[0].lower() == "takeable" for row in lines)
-        signature = (field(values["object"][2], 32), numbers, field(effect, 32), takeable)
+        fire = field(PureWindowsPath(values["soundfire"][1]).name, 13)
+        empty = (field(PureWindowsPath(values["soundempty"][1]).name, 13)
+                 if "soundempty" in values else bytes(13))
+        signature = (field(values["object"][2], 32), numbers, field(effect, 32), takeable, fire, empty)
         index.setdefault(signature, []).append(name)
     return index
 
@@ -58,13 +61,14 @@ def compare_weapons(data, row, index):
     """Check initial loads only. Saved runtime amounts may legitimately differ."""
     matches = []
     for a, at, end, *_ in row["weapons"]:
-        expect(0 < a and a+144 <= at and at+54 < end <= len(data), "invalid weapon bounds")
+        expect(0 < a and a+144 <= at and at+155 < end <= len(data), "invalid weapon bounds")
         flags, = struct.unpack_from("<I", data, a+76)
         duplicate, = struct.unpack_from("<I", data, a+140)
         takeable = bool(flags & 64)
         expect(duplicate == int(takeable), "weapon object flag differs")
         key = (bytes(data[a:a+32]), bytes(data[at:at+13]+data[at+14:at+18]),
-               bytes(data[at+22:at+54]), takeable)
+               bytes(data[at+22:at+54]), takeable,
+               bytes(data[at+90:at+103]), bytes(data[at+140:at+153]))
         names = index.get(key)
         expect(names, f"no matching weapon declaration at {at}")
         matches.append((tuple(names), takeable, data[at+12]))
@@ -84,7 +88,11 @@ def weapon_summary(records, index, sources):
     unlimited = sum(flag for _, _, flag in records)
     expect((total, distinct, takeable, unlimited) == (66, 18, 41, 15),
            "unexpected weapon setting distribution")
+    # This relation is observed in the pinned releases. It is not a rule for mods.
+    expect(all(bool(numbers[12]) == (empty == bytes(13)) and fire != bytes(13)
+               for _, numbers, _, _, fire, empty in index), "unexpected weapon sound pairing")
     return {"records": total, "declarations": sum(map(len, index.values())),
+            "fire_sounds": total, "empty_sounds": total-unlimited, "empty_blanks": unlimited,
             "matched_signatures": distinct, "single_path": total-len(multiple),
             "equivalent_paths": list(aliases), "takeable": takeable, "unlimited": unlimited}
 
