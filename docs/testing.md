@@ -19,6 +19,8 @@ For logs linked with `files`, use `--require-files` to include the [file-level o
 
 For a completed [file-traced replay](replay-audio.md), add `--it-replay "$IT_RUN/replay"` or `--en-replay "$EN_RUN/replay"` at startup. Supply the directory containing the four scripts and phase directories. The checker reopens the logs, captures, saves and any paired controls. It ignores previously generated JSON. It checks any recorded mixer and timer observations for consistency. For strict offline checks use `--require-sync --require-controls` to reject missing timer or mixer observations and missing same-input runs. The corresponding live options are `--require-sync --save-controls`. An offline check cannot identify the original linked executables.
 
+For the [pistol comparison](weapon-use.md), supply `--it-actions "$IT_RUN/actions"` or `--en-actions "$EN_RUN/actions"`. The directory must contain the original scripts, traces, captures and saves. The tool rechecks those inputs and ignores saved report JSON. With a [write comparison](weapon-writes.md), add `--require-writes` to require every configured replay and action run to include the settings writer. Omit that flag for runs linked before write support.
+
 ## Optional MCP over standard input and output
 
 The server uses the [official MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) and has been tested with 1.30.0. Install it in a virtual environment outside this checkout. For example, with uv on Linux:
@@ -41,6 +43,7 @@ On Windows use the environment's `Scripts/python.exe`. Configure your local clie
 | `compare_teasers` | `{"edition":"it"}` | Checks the edition and both bitmap hashes, then compares palette entries, stored indices and RGB colors. Requires `--demo` with `DEMO1.BMP` and the retail artwork directory. Returns counts and digests only. |
 | `media_inventory` | `{"edition":"it"}` | Count WAV formats and sampler chunks, available movies and supported [artwork placements](media.md). The optional disc-only clip and AVI files may be absent on an installation. No media bytes are returned. |
 | `check_replay` | `{"edition":"en"}` | Recomputes capture and save matches, compares reader calls including travel to the save point, checks the restored player, both cross-loads and any same-input controls, and reports clock diagnostics separately. For media hosts the result includes presentation settings, per-phase mixer fingerprints and media counts. |
+| `check_actions` | `{"edition":"it"}` | Checks the two save slots, held and empty triggers, activation timings, paired captures and any recorded writes. Returns counts, selected comparisons and hashes. |
 | `check_smoke` | `{"edition":"en"}` | Reads the configured JSON, checks stop reasons, observed levels and agents, save and restore evidence, New York demo read and decoded frames per movie. Returns a report hash and short failure labels. |
 
 Tool calls accept no paths, shell commands or game input events. They run only the operator-selected native probe and read local inputs. They do not launch the game or run the installer. A label on a saved smoke report comes from the operator. The report reader cannot identify the executable or prove a new run occurred. Look for `ok` in the response. An earlier run with normal script exits but no save gives `save_write`, `save_header` and `save_restore` failures.

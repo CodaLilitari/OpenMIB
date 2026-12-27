@@ -11,6 +11,7 @@ import file_trace
 from media_common import external
 import player_evidence
 import save_evidence as save
+import store_evidence
 from shot_evidence import expect
 import verify
 
@@ -146,7 +147,8 @@ def trial(root, hosts, game, probe, ed, reference, phase, load_script):
                 detail.update(assignments(log, [layout]))
             else:
                 snapshots[mode] = replay.slot(directory).read_bytes()
-                _, state = check_state(snapshots[mode], probe, reference, fire)
+                layout, state = check_state(snapshots[mode], probe, reference, fire)
+                store_evidence.match(row.get('stores'), snapshots[mode], layout)
                 detail = check_log(log, fire, reference[0])
             row.update(checked=detail, state=state)
             pair[mode] = row
@@ -171,6 +173,7 @@ def run(game, probe, root, hosts=None, load_script=None):
            'missing on-screen action or different pre-action state')
     result = {'edition': ed, 'phases': data, 'captures_compared': sum(
         x['comparison']['capture_count'] for block in data.values() for x in block.values())}
+    result['weapon_writes'] = store_evidence.summary(p for block in data.values() for p in block.values())
     if hosts:
         result['hosts'] = {k: replay.sha(v.read_bytes()) for k, v in hosts.items()}
     return result
@@ -185,6 +188,7 @@ def main(compare_run=run, description=__doc__):
     parser.add_argument('--native-bin', type=Path)
     parser.add_argument('--load-script', type=Path)
     parser.add_argument('--recheck', action='store_true')
+    parser.add_argument('--require-writes', action='store_true', help='verify saved weapon transfers')
     args = parser.parse_args()
     game = args.game_dir.resolve(strict=True)
     root = external(args.out, game)
@@ -198,6 +202,7 @@ def main(compare_run=run, description=__doc__):
         hosts = {mode: getattr(args, mode+'_bin').resolve(strict=True) for mode in replay.MODES}
         load = args.load_script.read_bytes()
     result = compare_run(game, args.probe.resolve(strict=True), root, hosts, load)
+    expect(not args.require_writes or result['weapon_writes'], 'missing settings writer')
     print(json.dumps(result, indent=2))
 
 

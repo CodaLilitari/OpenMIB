@@ -10,6 +10,7 @@ import sys
 import cross_load
 import file_trace
 import save_evidence
+import store_evidence
 from cross_load import capture, changed_pixels, sha
 from shot_evidence import copy_report, expect
 import verify
@@ -169,6 +170,9 @@ def read_one(mode, phase, root, edition, original=None, script=None):
     cross_load.check_host(text, edition)
     receipt = {"log_sha256": sha(raw), "clock": clock(text),
                "copy": copy_report(text, mode), "frames": {}}
+    stores = store_evidence.read(text, mode, phase)
+    if stores is not None:
+        receipt['stores'] = stores
     scale = 1
     rate = 44100
     media = media_receipt(text, edition)
@@ -307,7 +311,7 @@ def run_all(args):
 
 def run_verified(args, plan):
     game = args.game_dir.resolve(strict=True)
-    require_files = (args.require_typed or args.require_files or args.save_controls or args.require_inventory
+    require_files = (args.require_writes or args.require_typed or args.require_files or args.save_controls or args.require_inventory
                      or args.require_icons or args.require_weapons)
     probe = args.probe.resolve(strict=True)
     scripts = args.scripts.resolve(strict=True)
@@ -333,11 +337,13 @@ def run_verified(args, plan):
         print(phase, json.dumps(pair["comparison"]), file=sys.stderr, flush=True)
     return validate(result, game, probe, output, hosts, require_files, args.require_mixer or args.require_sync,
                     args.require_sync, args.save_controls, args.require_inventory, args.require_icons,
-                    require_weapons=args.require_weapons, plan=plan, require_typed=args.require_typed)
+                    require_weapons=args.require_weapons, plan=plan, require_typed=args.require_typed,
+                    require_writes=args.require_writes)
 
 
 def recheck(game, probe, edition, output, require_sync=False, require_controls=False,
-            require_inventory=False, require_icons=False, require_weapons=False, require_typed=False):
+            require_inventory=False, require_icons=False, require_weapons=False, require_typed=False,
+            require_writes=False):
     """Recompute a file-traced run from its artifacts. No hosts or saved JSON are executed."""
     result = {"edition": edition, "hosts": None, "schedules": SCRIPTS, "phases": {}}
     for phase in SCRIPTS:
@@ -347,12 +353,16 @@ def recheck(game, probe, edition, output, require_sync=False, require_controls=F
     has_controls = any((output / ("control-from-" + m)).exists() for m in MODES)
     return validate(result, game, probe, output, None, True, require_sync, require_sync,
                     has_controls or require_controls, require_inventory, require_icons,
-                    require_weapons=require_weapons, require_typed=require_typed)
+                    require_weapons=require_weapons, require_typed=require_typed, require_writes=require_writes)
 
 
 def validate(result, game, probe, output, hosts, require_files, require_mixer, require_sync, save_controls,
-             require_inventory=False, require_icons=False, plan=None, require_weapons=False, require_typed=False):
+             require_inventory=False, require_icons=False, plan=None, require_weapons=False, require_typed=False,
+             require_writes=False):
     edition = result["edition"]
+    result["weapon_writes"] = store_evidence.summary(result["phases"].values(), require_writes)
+    if result["weapon_writes"]:
+        require_typed = require_sync = require_mixer = True
     receipts = [pair[m] for pair in result["phases"].values() for m in MODES]
     typed = ["inventory" in row["copy"] for row in receipts]
     if require_typed or any(typed):
@@ -390,6 +400,9 @@ def validate(result, game, probe, output, hosts, require_files, require_mixer, r
         saves = {m: slot(output / ("saveload_save-" + m)).read_bytes() for m in MODES}
         loaded = result["phases"]["saveload_load"]
         for mode, other in zip(MODES, reversed(MODES), strict=True):
+            if result["weapon_writes"]:
+                layout, _ = save_evidence.inspect(probe, saves[mode])
+                store_evidence.match(saved[mode]["stores"], saves[mode], layout)
             expect(saved[mode]["save_sha256"] == sha(saves[mode]) == loaded[other]["input_sha256"],
                    "cross-load input changed")
         result["loads"] = load_evidence(output, loaded, probe, edition, prepared)
@@ -403,6 +416,9 @@ def validate(result, game, probe, output, hosts, require_files, require_mixer, r
             expect(all(bool(pair[m].get(k)) == bool(loaded[m].get(k))
                        for pair in result["controls"].values() for m in MODES for k in ("files", "icons", "weapons", "mixer", "timer")),
                    "inconsistent control coverage")
+            if result["weapon_writes"]:
+                expect(all(pair[m].get("stores") == [] for pair in result["controls"].values()
+                           for m in MODES), "missing write checks on load controls")
     rows = [phase["comparison"] for phase in result["phases"].values()]
     result["matching_captures"] = sum(r["capture_count"] - len(r["different_images"]) for r in rows)
     result["capture_count"] = sum(r["capture_count"] for r in rows)
@@ -425,6 +441,7 @@ def main():
     parser.add_argument("--require-files", action="store_true", help="reject traces without file observations")
     parser.add_argument("--require-inventory", action="store_true", help="require inventory fingerprints")
     parser.add_argument("--require-typed", action="store_true", help="require typed inventory adapter receipts")
+    parser.add_argument("--require-writes", action="store_true", help="verify saved weapon transfers")
     parser.add_argument("--require-weapons", action="store_true", help="require observed weapon settings")
     parser.add_argument("--require-icons", action="store_true", help="require inventory icon assignments")
     parser.add_argument("--require-mixer", action="store_true", help="require clock-driven mixer receipts")

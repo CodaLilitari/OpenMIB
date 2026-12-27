@@ -5,6 +5,9 @@
 #ifdef OM_INVENTORY
 extern void om_inventory_finish(const char *mode);
 #endif
+#ifdef OM_WRITES
+extern void om_store_finish(const char *mode);
+#endif
 #ifdef OM_ACTIONS
 extern void om_weapon_finish(const char *mode);
 #endif
@@ -118,6 +121,9 @@ static void finish(void) {
 #endif
 #ifdef OM_INVENTORY
     om_inventory_finish(mode);
+#endif
+#ifdef OM_WRITES
+    om_store_finish(mode);
 #endif
 #ifdef OM_ACTIONS
     om_weapon_finish(mode);

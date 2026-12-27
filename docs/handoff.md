@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-The standalone C11 reader and probe build with GCC, Clang and MSVC x64. All 71 synthetic format cases passed. GCC and Clang each passed 17 CTest targets, MSVC x64 passed nine. Each platform ran 81 Python discovery cases with two skips. Linux skipped the Windows dialog tests. Windows skipped two filesystem cases. Linux also exercised the compressed scene loader, both modes of three mock guest adapters, the callback schedule fixture and Clang address and undefined behavior sanitizers. The [Windows launcher](setup.md) built and tested both editions locally with Vespera’s recompilation. Linux x86-64 remains the platform for synchronized comparisons.
+The standalone C11 reader and probe build with GCC, Clang and MSVC x64. All 71 synthetic format cases passed. GCC and Clang each passed 19 CTest targets, MSVC x64 passed nine. Each platform ran 83 Python discovery cases with two skips. Linux skipped the Windows dialog tests. Windows skipped two filesystem cases. Linux also exercised the compressed scene loader, both modes of four mock guest adapters, the callback schedule fixture and Clang address and undefined behavior sanitizers. The [Windows launcher](setup.md) built and tested both editions locally with Vespera’s recompilation. Linux x86-64 remains the platform for synchronized comparisons.
 
 | Boundary | Demonstrated | Still open |
 | --- | --- | --- |
@@ -12,7 +12,7 @@ The standalone C11 reader and probe build with GCC, Clang and MSVC x64. All 71 s
 | Reference | 315 IDs and positions plus six startup reads, 218 shot and 103 scene returns, 7,983 shot ranges, 1,458 transform and lighting ranges and 11,597 scene prefix ranges plus 2,194 file ranges per edition | Full reader state and unsampled behavior |
 | October demo | Shot 1149 camera, extra NYGREY2 actor in 114, the 1141 trigger change, both J variants, timer field, shared manager image reference, two teasers, ten extra options controls, 489 installer destinations, separate Wine file trace and visible ending | Complete package, unabridged movies and sound, MBnet identity |
 | Presentation | [Windows and Linux hosts](media.md), 269 auto-filtered 3D pages among 1,180 candidate replacements per edition, 1,799 WAV paths, 1,319 unique [audited masters](restoration.md) and 88 AVI audits across both editions | Player hardware, other releases, remaining sprite layouts and a standalone renderer |
-| Native boundary | [Typed inventory reads](inventory-reads.md) at 0x00411BA0, the underlying buffer copy at 0x004031A0 and an opt-in [pistol activation](weapon-use.md) | Remaining routines, standalone game and native playback |
+| Native boundary | [Typed inventory reads](inventory-reads.md) at 0x00411BA0, the underlying buffer copy at 0x004031A0, an opt-in [pistol activation](weapon-use.md) and 576 [weapon settings writes](weapon-writes.md) per edition and mode | Remaining routines, standalone game and native playback |
 | Runtime | Seven ordinary-speed checks per build, same-edition save exchange, [32 fixed-step capture pairs and exact synchronized saves](replay-audio.md), [83 pairs for New York](weapon-use.md) per edition including the earlier 22 | Speaker output, auxiliary timing, full manual play |
 
 Read the [comparison report](native-reads.md), including the earlier failing branch of the experiment. The [demo comparison](demo.md) and [separate Wine playback](demo.md#what-happened-by-the-van) are independent of the retail address maps. The [local tools](testing.md) expose comparisons without enabling a game launcher or a network listener.
@@ -33,7 +33,7 @@ The [controlled action](weapon-use.md) now covers an actual native activation, a
 
 The Windows workflow reads a complete disc and uses the native buffered and typed transfers. Both local installations passed the startup check and an ordinary-clock, enhanced New York save and reload in a fresh process. The GUI and the player are different tests. The latter used software rendering and dummy devices. Manual play, output through a physical sound device and full game completion remain open.
 
-Preserve the search-based index as a cross-check. Trace the 54-byte settings record through the save writer. Compare every transfer with the encoded value, check the whole file and reload it in the opposite build. Keep the load, action and write claims separate.
+Preserve the search-based index as a cross-check. The [save experiment](weapon-writes.md) matched 72 records over seven New York saves and one Arctic save per edition and mode. Use `check_actions` and `check_replay` with `--require-writes` for those runs. The normal player retains the reference save path. Next, trace the decision that prevents the empty trigger from entering the activation routine. Check both the inventory and the separate empty audio response before substituting any caller logic.
 
 Preserve the OpenDemolition separation between original data, a running reference and independently written native code. Use a shadow prediction before a live substitution. Record what was measured and include a failing test. The dispatch table contains aliases, generated stubs and library entries. Its size cannot serve as a percentage of native game code.
 

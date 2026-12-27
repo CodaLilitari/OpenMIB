@@ -7,6 +7,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import compare_weapon as weapon
 import compare_replay as replay
+import store_evidence as store
 
 
 class WeaponTests(unittest.TestCase):
@@ -53,6 +54,51 @@ class WeaponTests(unittest.TestCase):
                     log.replace(second, '', 1), log.replace('READ', 'WRITE', 1)]:
             with self.assertRaises(ValueError):
                 weapon.load_trace(bad, True, False)
+
+    def test_store_receipt(self):
+        # The first 128 bytes precede the first fill. Exercise the second fill.
+        payload = bytes(128+130*1024+9) + b'\x13\0\0\0' + bytes(range(50))
+        start = len(payload)-54
+        layout = {'weapons': [[0, start, len(payload), 19]]}
+        output = '[io] WRITE "C:\\SAVES\\Save0001.MiB"'
+        line = '[openmib-store] offset=9 ammo=19 bytes=' + store.fingerprint(payload[start:])
+        summary = '[openmib-store] summary mode=native records=1 fields=8 fallback=0 mismatches=0'
+        log = '\n'.join([output,line,summary])
+        events = store.read(log, 'native', 'ny_again')
+        self.assertEqual(events, [line])
+        store.match(events, payload, layout)
+        for bad in [log.replace('0001','0000'), log.replace('fields=8','fields=7'),
+                    log.replace('fallback=0','fallback=1'), log.replace('mismatches=0','mismatches=1'),
+                    log.replace('mode=native','mode=shadow'), log.replace(output,output+'\n[io] READ "other"'),
+                    log+log, log.replace(line,''), summary]:
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                store.read(bad, 'native', 'ny_again')
+        for bad in [log.replace('offset=9','offset=10'),log.replace('ammo=19','ammo=18'),
+                    log.replace('bytes=', 'bytes=0')]:
+            with self.assertRaises(ValueError):
+                store.match(store.read(bad,'native','ny_again'), payload, layout)
+        for bad in [payload[:-1], payload[:-1]+b'!', bytes(len(payload))]:
+            with self.assertRaises(ValueError):
+                store.match(events, bad, layout)
+        with self.assertRaises(ValueError):
+            store.read(log,'native','ny_second_load')
+
+    def test_require_writes(self):
+        no_op = '[openmib-store] summary mode=shadow records=0 fields=0 fallback=0 mismatches=0'
+        self.assertEqual(store.read(no_op,'shadow','saveload_load'), [])
+        self.assertIsNone(store.read('','native','saveload_save'))
+        no_records = dict(shadow={},native={})
+        self.assertIsNone(store.summary([no_records]))
+        with self.assertRaises(ValueError):
+            store.summary([no_records], True)
+        pair = {m:{'stores':['first','second']} for m in replay.MODES}
+        self.assertEqual(store.summary([pair]), {'records_per_mode': 2, 'fields_per_mode': 16,
+                                                'bytes_per_mode': 108})
+        with self.assertRaises(ValueError):
+            store.summary([pair, no_records])
+        pair['native']['stores'].reverse()
+        with self.assertRaises(ValueError):
+            store.summary([pair])
 
     def test_protect_input_slots(self):
         with tempfile.TemporaryDirectory() as tmp:

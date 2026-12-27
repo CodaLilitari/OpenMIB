@@ -45,6 +45,8 @@ The separate [isolated check](../tests/linked_weapon.c) called each edition's ac
 
 On the separate enhanced Linux route, both links used 48 kHz sound, 2× texture pages and the Detail filter. Each edition matched all seven first-shot images, all save bytes and the mixer fingerprint. The host recorded 28 audio replacements and 35 page applications. Output peaked at 30,800 with zero full-scale samples.
 
+The separate [settings write experiment](weapon-writes.md) repeats these routes with the eight settings transfers in C. The two experiments share the activation and save checks.
+
 ## Reproduce on Linux x86-64
 
 Prepare the [reference paths](reference.md) and the pinned smoke scripts. Use a fresh external directory for each edition.

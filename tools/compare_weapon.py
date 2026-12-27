@@ -5,6 +5,7 @@ import sys
 import compare_action as action
 import compare_replay as replay
 import save_evidence as save
+import store_evidence
 from shot_evidence import expect
 
 
@@ -156,7 +157,9 @@ def experiment(output, hosts, game, probe, ed, original, phase, sources, start, 
             row = replay.read_one(mode, phase, output, ed)
         log = action.loadlog(directory)
         payload = check_slots(directory, inputs, 1 if held else 2)
-        _, state = action.check_state(payload, probe, original, spent)
+        written, state = action.check_state(payload, probe, original, spent)
+        if not second:
+            store_evidence.match(row.get('stores'), payload, written)
         uses = activations(log, mode, 'dry' if press and start == 20 else phase)
         expect(start + len(uses) == spent, 'shot count disagrees with loaded and written inventory')
         if held:
@@ -210,6 +213,7 @@ def run(game, probe, root, hosts=None, load_script=None):
     a, b = data['dry_idle']['ny_resume']['native'], data['dry_fire']['ny_again']['native']
     expect(a['state'] == b['state'] and a['frames'] == b['frames'] and
            a['mixer']['pcm']['order'] != b['mixer']['pcm']['order'], 'unexpected empty-trigger response')
+    result['weapon_writes'] = store_evidence.summary(p for block in data.values() for p in block.values())
     result['captures_compared'] = sum(p['comparison']['capture_count']
                                       for group in data.values() for p in group.values())
     result['activations_per_mode'] = sum(len(p['native']['uses'])

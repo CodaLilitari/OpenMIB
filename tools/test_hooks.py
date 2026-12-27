@@ -31,12 +31,14 @@ class Hooks:
         self.require_icons = args.require_icons
         self.require_weapons = args.require_weapons
         self.require_typed = args.require_typed
+        self.require_writes = args.require_writes
         self.require_sync = args.require_sync
         self.require_controls = args.require_controls
         self.copy_mode = args.copy_mode
         self.sources = args.sources
         self.traces = {"it": args.it_traces, "en": args.en_traces}
         self.replays = {"it": args.it_replay, "en": args.en_replay}
+        self.actions = {"it": args.it_actions, "en": args.en_actions}
         self.smoke = {"it": args.it_smoke, "en": args.en_smoke}
         self.pins = json.loads(verify.MANIFEST.read_text(encoding="utf-8"))
 
@@ -171,7 +173,8 @@ class Hooks:
         verify.require(root is not None, "no replay directory configured")
         report = compare_replay.recheck(self.roots[edition], self.probe, edition, root,
                                         self.require_sync, self.require_controls, self.require_inventory,
-                                        self.require_icons, self.require_weapons, self.require_typed)
+                                        self.require_icons, self.require_weapons, self.require_typed,
+                                        self.require_writes)
 
         def fields(name):
             return {m: {"part1": report[m + "_traces"][0]["file_reads"].get(name),
@@ -183,6 +186,7 @@ class Hooks:
         save = report["phases"]["saveload_save"]
         return {"edition": edition, "ok": report["output_match"], "source": "saved replay files",
                 "capture_count": report["capture_count"], "matching_captures": report["matching_captures"],
+                "weapon_writes": report["weapon_writes"],
                 "clock_diagnostics_match": report["same_clock_diagnostics"],
                 "presentation": report.get("presentation"),
                 "inventory": {m: report[m + "_traces"][0]["file_reads"] for m in compare_replay.MODES},
@@ -200,6 +204,35 @@ class Hooks:
                                                    "verified_ranges", "prefix_ranges", "scene_ranges")}
                           for m, row in report["loads"].items()},
                 "controls": {m: pair["comparison"] for m, pair in report.get("controls", {}).items()}}
+
+    def check_actions(self, edition: Edition) -> dict:
+        """Recheck the configured two-slot pistol experiment without launching either game host."""
+        import compare_weapon
+        from media_common import external
+
+        root = self.actions[edition]
+        verify.require(root is not None, "no action comparison configured")
+        game = self.roots[edition].resolve(strict=True)
+        report = compare_weapon.run(game, self.probe, external(root, game))
+        verify.require(report["edition"] == edition, "incorrect action edition")
+        verify.require(not self.require_writes or report["weapon_writes"], "missing settings writer")
+        phases = {}
+        for name, group in report["phases"].items():
+            phases[name] = {}
+            for phase, pair in group.items():
+                row = pair["native"]
+                state = row["state"]
+                phases[name][phase] = {
+                    "captures": pair["comparison"]["capture_count"],
+                    "remaining": state["remaining"], "sha256": state["sha256"],
+                    "ticks": [event["tick"] for event in row["uses"]],
+                    "cursor_queries": row["mixer"]["cursor_queries"],
+                    "changed_pixels": row.get("changed_pixels"),
+                }
+        return {"edition": edition, "ok": True, "source": "saved action files",
+                "capture_count": report["captures_compared"],
+                "activations_per_mode": report["activations_per_mode"],
+                "weapon_writes": report["weapon_writes"], "phases": phases}
 
     def check_smoke(self, edition: Edition) -> dict:
         """Check the configured saved smoke JSON. No game launch. Edition is the operator's label."""
@@ -219,6 +252,7 @@ def main():
         parser.add_argument("--" + name, required=True, type=Path)
         parser.add_argument("--" + name + "-smoke", type=Path)
         parser.add_argument("--" + name + "-replay", type=Path)
+        parser.add_argument("--" + name + "-actions", type=Path)
         parser.add_argument("--" + name + "-traces", nargs=2, type=Path)
     parser.add_argument("--sources", type=Path)
     parser.add_argument("--demo", type=Path)
@@ -230,6 +264,7 @@ def main():
     parser.add_argument("--require-files", action="store_true")
     parser.add_argument("--require-inventory", action="store_true", help="require inventory observations in configured traces and replays")
     parser.add_argument("--require-typed", action="store_true", help="require typed adapters in replays")
+    parser.add_argument("--require-writes", action="store_true", help="verify weapon writes in replays")
     parser.add_argument("--require-weapons", action="store_true", help="require observed weapon settings")
     parser.add_argument("--require-icons", action="store_true", help="require observed icon fields in configured traces and replays")
     parser.add_argument("--require-sync", action="store_true", help="require synchronized replay receipts")
@@ -240,7 +275,10 @@ def main():
     if (args.require_inventory or args.require_icons or args.require_weapons) and not (
             args.it_replay or args.en_replay or args.it_traces or args.en_traces):
         parser.error("inventory observations need at least one trace pair or replay directory")
-    if (args.require_sync or args.require_controls or args.require_typed) and not (args.it_replay or args.en_replay):
+    if args.require_writes and not (args.it_actions or args.en_actions or args.it_replay or args.en_replay):
+        parser.error("write checks need a saved action or replay directory")
+    if (args.require_sync or args.require_controls or args.require_typed) and not (
+            args.it_replay or args.en_replay):
         parser.error("replay requirements need --it-replay or --en-replay")
     hooks = Hooks(args)
     if args.serve:
@@ -250,7 +288,8 @@ def main():
         server = FastMCP("OpenMIB local checks")
         hints = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
         for tool in (hooks.verify_edition, hooks.inspect_level, hooks.inspect_scene, hooks.inspect_shot,
-                     hooks.compare_teasers, hooks.check_replay, hooks.media_inventory, hooks.check_smoke):
+                     hooks.compare_teasers, hooks.check_replay, hooks.check_actions,
+                     hooks.media_inventory, hooks.check_smoke):
             server.add_tool(tool, annotations=hints)
         server.run(transport="stdio")
         return 0
@@ -265,6 +304,9 @@ def main():
         if hooks.replays[ed]:
             row["replay"] = hooks.check_replay(ed)
             passed = passed and row["replay"]["ok"]
+        if hooks.actions[ed]:
+            row["actions"] = hooks.check_actions(ed)
+            passed = passed and row["actions"]["ok"]
         results[ed] = row
     print(json.dumps(results, indent=2))
     return 0 if passed else 1
