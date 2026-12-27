@@ -110,14 +110,6 @@ def sources(sdk, ref, obj, region, *, actions=False):
             code = patch(src.name, payload.decode())
             if src.name == 'mib_host.c':
                 flags = [*system, '-Dmain=om_reference_main']
-                # The pinned host uses strcasestr only as a boolean.
-                code = adjust(code, [('    signal(SIGBUS,  crash_handler);', ''),
-                                     ('#include <strings.h>', """#include <strings.h>
-static int om_contains(const char *text, const char *key) {
-    size_t n = strlen(key);
-    for (; *text; ++text) if (!strncasecmp(text, key, n)) return 1;
-    return !n;
-}""")]).replace('strcasestr(', 'om_contains(')
             src = obj / src.name
             src.write_text(code, encoding='utf8', newline='\n')
         yield src, flags

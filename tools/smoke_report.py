@@ -86,6 +86,7 @@ def summarize(report: dict) -> dict:
     require(save.get("restored_without_newyork") is True and count(save.get("after_load_colors")) >= 100
             and count(save.get("after_load_walk_delta")) > 1000, "save_restore")
     result["demo_colors"] = count(demo.get("ny_colors"))
+    require(demo.get("movies_absent") is True, "demo_movies_absent")
     require(demo.get("newyork_read") is True and result["demo_colors"] >= 100, "demo_newyork")
 
     movies = video.get("movies")

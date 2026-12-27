@@ -5,6 +5,7 @@
 #include "guest_buffer.h"
 
 static _Atomic uint64_t icons, weapons, transferred, delegated, different;
+static _Atomic uint64_t after_refill;
 extern void __real_sub_00411BA0(void);
 
 enum { STREAM_BYTES = 304, SCRATCH = 40, ARG_BYTES = 12 };
@@ -28,33 +29,52 @@ static int separate(const request *r) {
 
 /* The portable reader produces values, including two single-byte fields
    and an unaligned pair of words. Never copy a padded native struct. */
-static int decode(request *r, int settings, unsigned slot, size_t filled) {
+static int decode(request *r, int settings, unsigned slot, size_t filled, const uint8_t *split_name) {
     static const uint8_t icon[] = {4, 17, 21, 25, 29, 33, 37};
     static const uint8_t weapon[] = {0, 4, 8, 12, 13, 14, 18, 22, 54};
     const uint8_t *at = settings ? weapon : icon;
     unsigned count = settings ? 8 : 6;
     if (slot >= count || !r->base || r->cursor < r->base || r->cursor > r->limit ||
-        r->limit - r->base > OM_MAX_FILE || r->cursor - r->base < at[slot] ||
+        r->limit - r->base > OM_MAX_FILE ||
         r->size != (uint32_t)(at[slot + 1] - at[slot]) ||
         !r->dest || r->dest > UINT32_MAX - r->size || !separate(r)) return 0;
-    uint32_t start = r->cursor - at[slot];
-    if (r->limit - start < at[count] || filled < start - r->base + at[count]) return 0;
+    uint8_t joined[37] = {0};
+    const uint8_t *record;
+    if (split_name) {
+        /* Only the five whole words after a proven name refill qualify.
+           The first four bytes are outside all six field transfers. */
+        if (settings || !slot) return 0;
+        uint32_t consumed = at[slot] - 17;
+        if (r->cursor - r->base <= consumed) return 0;
+        uint32_t suffix = r->cursor - r->base - consumed;
+        if (suffix >= 13 || filled < suffix + 20 || r->limit - r->base < suffix + 20 ||
+            memcmp(host(r->base), split_name + 13 - suffix, suffix)) return 0;
+        memcpy(joined + 4, split_name, 13);
+        memcpy(joined + 17, host(r->base + suffix), 20);
+        record = joined;
+    } else {
+        if (r->cursor - r->base < at[slot]) return 0;
+        uint32_t start = r->cursor - at[slot];
+        if (r->limit - start < at[count] || filled < start - r->base + at[count]) return 0;
+        record = host(start);
+    }
     if (settings) {
         om_weapon_settings v;
-        if (om_read_weapon_settings(host(start), at[count], 0, &v)) return 0;
+        if (om_read_weapon_settings(record, at[count], 0, &v)) return 0;
         const void *fields[] = {&v.ammo, &v.maximum, &v.kickback_bits, &v.byte_a,
                                 &v.byte_b, &v.variation, &v.field18, v.effect};
         memcpy(r->field, fields[slot], r->size);
     } else {
         om_icon v;
-        if (om_read_icon(host(start), at[count], 0, &v)) return 0;
+        if (om_read_icon(record, at[count], 0, &v)) return 0;
         const void *fields[] = {v.name, &v.width, &v.height, &v.flag, &v.x, &v.y};
         memcpy(r->field, fields[slot], r->size);
     }
     return 1;
 }
 
-static int prepare_request(request *r, int settings, unsigned slot, size_t filled) {
+static int prepare_request(request *r, int settings, unsigned slot, size_t filled,
+                           const uint8_t *split_name) {
     if (!g_ecx || g_ecx > UINT32_MAX - STREAM_BYTES || g_esp < SCRATCH ||
         g_esp > UINT32_MAX - ARG_BYTES || g_flag_cf || !filled) return 0;
     uint32_t desc = load_word(g_ecx + 0x12c);
@@ -65,7 +85,7 @@ static int prepare_request(request *r, int settings, unsigned slot, size_t fille
         .dest = load_word(g_esp + 4), .size = load_word(g_esp + 8),
         .ebx = g_ebx, .ebp = g_ebp, .esi = g_esi, .edi = g_edi
     };
-    if (!decode(r, settings, slot, filled)) return 0;
+    if (!decode(r, settings, slot, filled, split_name)) return 0;
     const uint32_t scratch[] = {
         r->stream, r->size, 0, r->dest, r->size, r->ebp, r->edi, r->esi, r->ebx, r->limit
     };
@@ -88,10 +108,10 @@ static int matches_field(const request *r, uint32_t next) {
            !memcmp(r->field, host(r->cursor), r->size);
 }
 
-void om_inventory_field(int settings, unsigned slot, size_t filled) {
+void om_inventory_field(int settings, unsigned slot, size_t filled, const uint8_t *split_name) {
     int saved = errno;
     request r;
-    if (!prepare_request(&r, settings, slot, filled)) {
+    if (!prepare_request(&r, settings, slot, filled, split_name)) {
         ++delegated;
         errno = saved;
         __real_sub_00411BA0();
@@ -100,6 +120,7 @@ void om_inventory_field(int settings, unsigned slot, size_t filled) {
     uint32_t next = r.cursor + r.size;
     if (settings) ++weapons;
     else ++icons;
+    if (split_name) ++after_refill;
     transferred += r.size;
 #ifdef OM_SHADOW
     errno = saved;
@@ -131,3 +152,13 @@ void om_inventory_finish(const char *mode) {
             (uint64_t)icons, (uint64_t)weapons, (uint64_t)transferred,
             (uint64_t)delegated, (uint64_t)different);
 }
+
+#ifdef OM_CAMPAIGN
+void om_campaign_fields(FILE *stream) {
+    fprintf(stream, ",\"after_refill\":%" PRIu64, (uint64_t)after_refill);
+    fprintf(stream, ",\"icons\":%" PRIu64 ",\"weapons\":%" PRIu64
+            ",\"field_bytes\":%" PRIu64 ",\"field_fallback\":%" PRIu64
+            ",\"field_mismatch\":%" PRIu64, (uint64_t)icons, (uint64_t)weapons,
+            (uint64_t)transferred, (uint64_t)delegated, (uint64_t)different);
+}
+#endif

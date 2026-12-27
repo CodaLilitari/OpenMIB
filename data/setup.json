@@ -90,10 +90,10 @@
       "sha256": "d8eb57fca09f3cde022e009d55b6abdba3dbd545bd71390d13fcbe2f11909cb7"
     },
     "reference": {
-      "file": "reference.zip",
-      "url": "https://codeload.github.com/CodaLilitari/mib-recomp/zip/909dd91ec0710d7fd84e41483acac70a36cf2197",
-      "size": 1398528,
-      "sha256": "4fe8c7becab00a2134b115b7314fe7232a5a4e85f1621437d0e3f8c0f31fa3ac"
+      "file": "mib-recomp-17945e3c667bf4ae18430f633f257d3b98e6c47c.zip",
+      "url": "https://codeload.github.com/CodaLilitari/mib-recomp/zip/17945e3c667bf4ae18430f633f257d3b98e6c47c",
+      "size": 1468355,
+      "sha256": "6fd92eeaae82be43f6d685b2862b2551e77554c3873737765e2750b29448a11c"
     },
     "pcrecomp": {
       "file": "pcrecomp.zip",

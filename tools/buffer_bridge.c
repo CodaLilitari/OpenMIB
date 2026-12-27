@@ -140,6 +140,28 @@ static void finish(void) {
             (uint64_t)fallback, (uint64_t)mismatches);
 }
 
+#ifdef OM_CAMPAIGN
+/* At each paused boundary, supply counts for this process only. No paths,
+   guest data, runtime addresses or diagnostics cross the control channel. */
+extern void __real_mib_qa_clock(FILE *);
+extern void om_campaign_fields(FILE *);
+void __wrap_mib_qa_clock(FILE *stream) {
+    __real_mib_qa_clock(stream);
+    fprintf(stream, ",\"counters\":{\"native\":%u,\"copy_calls\":%" PRIu64
+            ",\"copies\":%" PRIu64 ",\"copy_bytes\":%" PRIu64
+            ",\"copy_fallback\":%" PRIu64 ",\"copy_mismatch\":%" PRIu64,
+#ifdef OM_NATIVE
+            1u,
+#else
+            0u,
+#endif
+            (uint64_t)calls, (uint64_t)copied, (uint64_t)bytes,
+            (uint64_t)fallback, (uint64_t)mismatches);
+    om_campaign_fields(stream);
+    fputc('}', stream);
+}
+#endif
+
 /* A successful scripted stop in this host calls _exit directly. Errors and
    signal exits must remain untouched. An absent receipt fails verification. */
 extern _Noreturn void __real__exit(int code);

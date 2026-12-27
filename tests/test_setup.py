@@ -258,6 +258,21 @@ class LauncherTests(unittest.TestCase):
             path.write_bytes(b'ABCD')
             self.assertEqual(kit.download(info, self.root, False), path)
 
+    def test_reference_upgrades_preserve_the_previous_download(self):
+        reference = kit.PACKAGES['reference']
+        commit = reference['url'].rsplit('/', 1)[-1]
+        self.assertRegex(commit, r'^[0-9a-f]{40}$')
+        self.assertEqual(reference['file'], f'mib-recomp-{commit}.zip')
+        old = self.root / 'reference.zip'
+        old.write_bytes(b'previous release')
+        info = dict(reference, size=4, sha256=common.sha(b'ABCD'))
+        with self.assertRaisesRegex(ValueError, 'Missing'):
+            kit.download(info, self.root, False)
+        new = self.root / reference['file']
+        new.write_bytes(b'ABCD')
+        self.assertEqual(kit.download(info, self.root, False), new)
+        self.assertEqual(old.read_bytes(), b'previous release')
+
     def test_windows_host_sources_are_pinned(self):
         with self.assertRaises(ValueError):
             win.windows_paths(b'not the pinned source')

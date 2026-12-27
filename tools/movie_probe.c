@@ -78,7 +78,7 @@ int main(int argc, char **argv) {
     last = -1;
     mib_avi_play();
     for (int64_t i = 0; i <= expected + 2 && mib_avi_active(); i++) {
-        double next = g_avi.pending_vframe ? g_avi.next_pts_sec : om_last_frame_end;
+        double next = g_avi.pending_vframe ? g_avi.next_pts_sec : g_avi.last_frame_end;
         clock_ns = (uint64_t)(next * 1e9) + 10;
         if (!mib_avi_step()) break;
     }
@@ -89,10 +89,10 @@ int main(int argc, char **argv) {
            "\"duration\":%.9f,\"rate\":%d,\"channels\":%d,\"input_frames\":%" PRId64 ","
            "\"target\":%" PRId64 ",\"output_frames\":%" PRIu64 ",\"peak\":%d,"
            "\"full_scale_samples\":%" PRIu64 ",\"fingerprint\":\"%016" PRIx64 "\"}\n",
-           frames, expected, om_last_frame_end, pts_sum, pts_order, max_queue, seconds, rate, channels, audio_in, target, samples,
+           frames, expected, g_avi.last_frame_end, pts_sum, pts_order, max_queue, seconds, rate, channels, audio_in, target, samples,
            peak, clipped, checksum);
     if (frames > (uint64_t)expected || !frames || clipped || llabs((int64_t)samples - target) > 1 ||
-        fabs(om_last_frame_end - seconds) > 0.0001 || failed) return 5;
+        fabs(g_avi.last_frame_end - seconds) > 0.0001 || failed) return 5;
     /* Exercise an explicit user stop independently of EOF. */
     frames = 0;
     last = -1;

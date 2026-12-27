@@ -73,6 +73,10 @@
       "url": "https://github.com/CodaLilitari/OpenMIB/blob/main/docs/handoff.md"
     },
     {
+      "label": "Campaign comparison on main",
+      "url": "https://github.com/CodaLilitari/OpenMIB/blob/main/docs/campaign.md"
+    },
+    {
       "label": "Native gameplay tests on main",
       "url": "https://github.com/CodaLilitari/OpenMIB/blob/main/docs/weapon-use.md"
     },
@@ -89,5 +93,5 @@
       "url": "https://github.com/CodaLilitari/mib-recomp"
     }
   ],
-  "notes": "The Windows x64 release builds a hybrid player from a UK English or Italian PC 1.00 disc. Optional HD packs are made locally. Linux supports source builds and replay comparisons. The native reader covers all eight levels and the October demo's New York data. The standalone engine is incomplete and a full playthrough remains unverified. Each main SHA-1 identifies MIB.exe."
+  "notes": "The Windows x64 release builds a hybrid player from a UK English or Italian PC 1.00 disc. Optional HD packs are made locally. On main, both Linux hybrid campaign runs matched the separate reference through the ending, including 222 checkpoints and 32 saves per edition. The standalone C11 engine is incomplete. Hands-on play and hardware output remain to be verified."
 }

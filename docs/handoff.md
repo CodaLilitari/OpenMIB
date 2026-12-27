@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-The standalone C11 reader and probe build with GCC, Clang and MSVC x64. All 71 synthetic format cases passed. GCC and Clang each passed 21 CTest targets, MSVC x64 passed nine. Each platform ran 87 Python discovery cases with two skips. Linux skipped the Windows dialog tests. Windows skipped two filesystem cases. Linux also exercised the compressed scene loader, both modes of five mock guest adapters, the callback schedule fixture and Clang address and undefined behavior sanitizers. The [Windows launcher](setup.md) built and tested both editions locally with Vespera’s recompilation. Linux x86-64 remains the platform for synchronized comparisons.
+The standalone C11 reader and probe build with GCC, Clang and MSVC x64. All 71 synthetic format cases passed. GCC and Clang each passed 22 CTest targets. MSVC x64 passed ten. Each platform ran 92 Python discovery cases with two skips. Linux skipped the Windows dialog tests. Windows skipped two filesystem cases. Linux also exercised the compressed scene loader, both modes of five mock guest adapters, the callback schedule fixture and Clang address and undefined behavior sanitizers. The [Windows launcher](setup.md) previously built and tested both editions. The current recipe pins [mib-recomp 17945e3](https://github.com/CodaLilitari/mib-recomp/commit/17945e3c667bf4ae18430f633f257d3b98e6c47c). The archive and cache checks passed. A fresh launcher install with this pin is still pending. Linux x86-64 remains the platform for synchronized native comparisons.
 
 | Boundary | Demonstrated | Still open |
 | --- | --- | --- |
@@ -13,7 +13,10 @@ The standalone C11 reader and probe build with GCC, Clang and MSVC x64. All 71 s
 | October demo | Shot 1149 camera, extra NYGREY2 actor in 114, the 1141 trigger change, both J variants, timer field, shared manager image reference, two teasers, ten extra options controls, 489 installer destinations, separate Wine file trace and visible ending | Complete package, unabridged movies and sound, MBnet identity |
 | Presentation | [Windows and Linux hosts](media.md), 269 auto-filtered 3D pages among 1,180 candidate replacements per edition, 1,799 WAV paths, 1,319 unique [audited masters](restoration.md) and 88 AVI audits across both editions | Player hardware, other releases, remaining sprite layouts and a standalone renderer |
 | Native boundary | [Typed inventory reads](inventory-reads.md) at 0x00411BA0, the underlying buffer copy at 0x004031A0, an opt-in [pistol activation](weapon-use.md), [empty response](empty-trigger.md) and 576 [weapon settings writes](weapon-writes.md) per edition and mode | Remaining routines, standalone game and native playback |
+| Campaign | [222 checks and 32 saves per edition](campaign.md) matched across the reference and both Linux comparison builds through the ending | Continuous manual play, alternate routes and live devices |
 | Runtime | Seven ordinary-speed checks per build, same-edition save exchange, [32 fixed-step capture pairs and exact synchronized saves](replay-audio.md), [83 pairs for New York](weapon-use.md) per edition including the earlier 22 | Speaker output, auxiliary timing, full manual play |
+
+In the full campaign, one UK icon name crossed the reader buffer during a save load. The reference still handles that refill. OpenMIB resumes at the five numeric fields after the verified split. The [campaign tool](testing.md#full-campaign-comparisons) requires exactly that fallback, no others, and independent evidence of native work.
 
 Read the [comparison report](native-reads.md), including the earlier failing branch of the experiment. The [demo comparison](demo.md) and [separate Wine playback](demo.md#what-happened-by-the-van) are independent of the retail address maps. The [local tools](testing.md) expose comparisons without enabling a game launcher or a network listener.
 

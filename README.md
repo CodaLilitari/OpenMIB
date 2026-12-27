@@ -13,6 +13,10 @@ OpenMIB is a work-in-progress native C11 port and preservation project for *Men 
 
 The repository and Windows artifact include recipes. They contain no game assets, upscaled replacements, generated game code or model weights. The first run asks before downloading the pinned development tools. [Offline preparation](docs/setup.md#build-a-launcher-or-prepare-offline) is also available.
 
+## Campaign comparison on main
+
+Both 1.00 editions reached the ending in [automated Linux runs](docs/campaign.md). OpenMIB's native reads matched Vespera's separate reference at 222 checkpoints and across 32 game-created saves per edition. The test runs with a controlled clock and movies skipped. The [test hooks](docs/testing.md) recheck those results over stdio. The campaign tester is separate from the v0.1.0 player.
+
 ## What runs natively
 
 **Current scope** — the C reader follows [all six compiled file types](docs/file-walk.md) from their headers to the last byte. It reads the player and level tables, the [scene objects](docs/scene-objects.md), the [shot bodies](docs/shot-layout.md), [entry positions, lights and level footers](docs/scene-layout.md). It also reads the [Arctic](docs/replay-audio.md) and [New York](docs/new-york.md) saves from the measured routes. Some fields remain opaque.

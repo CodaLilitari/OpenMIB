@@ -28,7 +28,7 @@ def report():
              stop_reasons_save=["Script completed"], stop_reasons_load=["Script completed"],
              save_write_observed=True, save_header_valid=True, save_bytes=100001,
              restored_without_newyork=True, after_load_colors=100, after_load_walk_delta=1001),
-        script("demo_mode_missing_movies", newyork_read=True, ny_colors=100),
+        script("demo_mode_missing_movies", movies_absent=True, newyork_read=True, ny_colors=100),
         script("avi_cutscenes_and_credits", audio=audio, movie_errors=[],
                movies=[dict(name="intro.avi", frames=19), dict(name="Credits.avi", frames=1)],
                avis_decoded=["intro.avi", "Credits.avi"], total_video_frames=20),
@@ -50,7 +50,8 @@ class SmokeReportTests(unittest.TestCase):
             (2, "deltas", {}), (3, "levels_loaded", []), (3, "rc", 124), (3, "audio", None),
             (4, "save_write_observed", False), (4, "save_bytes", 0), (4, "save_header_valid", False),
             (4, "restored_without_newyork", False), (4, "stop_reasons_load", []), (4, "rc_save", 1),
-            (5, "newyork_read", 1), (5, "ny_colors", 99), (6, "movie_errors", ["orphan"]),
+            (5, "newyork_read", 1), (5, "ny_colors", 99), (5, "movies_absent", 1),
+            (5, "movies_absent", False), (6, "movie_errors", ["orphan"]),
             (6, "total_video_frames", 999), (6, "avis_decoded", ["Credits.avi"]),
         ):
             with self.subTest(index=index, field=key):

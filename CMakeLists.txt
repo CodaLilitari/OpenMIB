@@ -32,6 +32,9 @@ if(BUILD_TESTING)
   add_test(NAME launcher-updates COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_updates.py" -v)
   set_tests_properties(launcher-updates PROPERTIES TIMEOUT 45)
+  add_test(NAME campaign-comparison COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_campaign.py" -v)
+  set_tests_properties(campaign-comparison PROPERTIES TIMEOUT 30)
   add_executable(media-check tests/media.c)
   target_link_libraries(media-check PRIVATE openmib)
   set_target_properties(media-check PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)

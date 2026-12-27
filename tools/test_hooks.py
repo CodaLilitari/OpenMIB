@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Literal
 
 import compare_replay
+import check_campaign
 import file_evidence
 import layout_evidence
 import prefix_evidence
@@ -40,6 +41,7 @@ class Hooks:
         self.traces = {"it": args.it_traces, "en": args.en_traces}
         self.replays = {"it": args.it_replay, "en": args.en_replay}
         self.actions = {"it": args.it_actions, "en": args.en_actions}
+        self.campaigns = {"it": args.it_campaign, "en": args.en_campaign}
         self.smoke = {"it": args.it_smoke, "en": args.en_smoke}
         self.pins = json.loads(verify.MANIFEST.read_text(encoding="utf-8"))
 
@@ -206,6 +208,10 @@ class Hooks:
                           for m, row in report["loads"].items()},
                 "controls": {m: pair["comparison"] for m, pair in report.get("controls", {}).items()}}
 
+    def check_campaign(self, edition: Edition) -> dict:
+        """Compare saved reference, shadow and native campaign reports. Does not run a game."""
+        return check_campaign.recheck(edition, self.campaigns[edition])
+
     def check_actions(self, edition: Edition) -> dict:
         """Recheck the configured two-slot pistol experiment without launching either game host."""
         import compare_weapon
@@ -258,6 +264,8 @@ def main():
         parser.add_argument("--" + name + "-smoke", type=Path)
         parser.add_argument("--" + name + "-replay", type=Path)
         parser.add_argument("--" + name + "-actions", type=Path)
+        parser.add_argument("--" + name + "-campaign", type=Path, nargs=3,
+                            metavar=("REFERENCE", "SHADOW", "NATIVE"))
         parser.add_argument("--" + name + "-traces", nargs=2, type=Path)
     parser.add_argument("--sources", type=Path)
     parser.add_argument("--demo", type=Path)
@@ -296,7 +304,7 @@ def main():
         server = FastMCP("OpenMIB local checks")
         hints = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
         for tool in (hooks.verify_edition, hooks.inspect_level, hooks.inspect_scene, hooks.inspect_shot,
-                     hooks.compare_teasers, hooks.check_replay, hooks.check_actions,
+                     hooks.compare_teasers, hooks.check_replay, hooks.check_actions, hooks.check_campaign,
                      hooks.media_inventory, hooks.check_smoke):
             server.add_tool(tool, annotations=hints)
         server.run(transport="stdio")
@@ -315,6 +323,9 @@ def main():
         if hooks.actions[ed]:
             row["actions"] = hooks.check_actions(ed)
             passed = passed and row["actions"]["ok"]
+        if hooks.campaigns[ed]:
+            row["campaign"] = hooks.check_campaign(ed)
+            passed = passed and row["campaign"]["ok"]
         results[ed] = row
     print(json.dumps(results, indent=2))
     return 0 if passed else 1

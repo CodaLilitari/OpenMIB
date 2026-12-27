@@ -141,17 +141,20 @@ typedef struct {
     unsigned stage;
     int bad;
     uint8_t name[13];
+    int split_name;
     uint32_t fields[5];
 } icon_observation;
 static _Thread_local icon_observation *icon;
 
 extern void __real_sub_00411BA0(void);
 #ifdef OM_INVENTORY
-extern void om_inventory_field(int settings, unsigned slot, size_t filled);
+extern void om_inventory_field(int settings, unsigned slot, size_t filled,
+                               const uint8_t *split_name);
 static void read_field(int bad, int settings, unsigned slot) {
     if (bad) { __real_sub_00411BA0(); return; }
     const struct fill *f = recent_fill(word(word(g_ecx + 0x12c)));
-    om_inventory_field(settings, slot, f ? f->size : 0);
+    const uint8_t *prior = !settings && slot && icon && icon->split_name ? icon->name : NULL;
+    om_inventory_field(settings, slot, f ? f->size : 0, prior);
 }
 #else
 #define read_field(bad, settings, slot) __real_sub_00411BA0()
@@ -164,9 +167,28 @@ static void icon_field(icon_observation *i) {
     int64_t position = i->start + (slot ? 17 + 4*((int64_t)slot - 1) : 4);
     if (slot >= 6 || i->owner > UINT32_MAX-64 || !i->owner || target + i->owner != dest ||
         bytes != (slot ? 4u : 13u) || i->start < 0 || id_offset(i->stream) != position) i->bad = 1;
+    /* A save can put the icon name across a buffer refill. Keep a copy
+       of the remaining name bytes before the reference refills in place. */
+    size_t prefix = 0;
+    if (!i->bad && !slot) {
+        uint32_t desc = word(i->stream + 0x12c), cursor = word(desc + 4), limit = word(desc + 8);
+        const struct fill *f = recent_fill(word(desc));
+        if (f && cursor < limit && limit - cursor < 13 && limit - word(desc) == f->size) {
+            prefix = limit - cursor;
+            memcpy(i->name, guest(cursor), prefix);
+        }
+    }
     read_field(i->bad, 0, slot);
     int saved = errno;
     if (id_offset(i->stream) != position + bytes) i->bad = 1;
+    if (!i->bad && prefix) {
+        uint32_t desc = word(i->stream + 0x12c), base = word(desc);
+        const struct fill *f = recent_fill(base);
+        size_t suffix = 13 - prefix;
+        if (f && f->start == position + (int64_t)prefix && f->size >= suffix &&
+            word(desc + 4) - base == suffix && !memcmp(i->name, guest(dest), prefix) &&
+            !memcmp(guest(base), guest(dest) + prefix, suffix)) i->split_name = 1;
+    }
     if (!i->bad) {
         if (!slot) memcpy(i->name, guest(dest), 13);
         else i->fields[slot-1] = word(dest);

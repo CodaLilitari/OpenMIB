@@ -1,6 +1,6 @@
 # Comparing native reads with mib-recomp
 
-The portable library runs without an executable. These optional Linux x86-64 tests use an existing [mib-recomp build at 909dd91](https://github.com/CodaLilitari/mib-recomp/tree/909dd91ec0710d7fd84e41483acac70a36cf2197) and pcrecomp revision `0498c7fa5c2ddfbdca7243185c75f9be851d62bd`. Keep the reference, toolkit, original files, generated objects and all outputs in separate external locations. Never mix editions.
+The portable library runs without an executable. These optional Linux x86-64 tests use an existing [mib-recomp build at 17945e3](https://github.com/CodaLilitari/mib-recomp/tree/17945e3c667bf4ae18430f633f257d3b98e6c47c) and pcrecomp revision `0498c7fa5c2ddfbdca7243185c75f9be851d62bd`. Keep the reference, toolkit, original files, generated objects and all outputs in separate external locations. Never mix editions.
 
 ## Select the reference
 
@@ -11,7 +11,7 @@ Use a clean, FFmpeg-enabled build and a disposable installation for each edition
 | Italian | 8,948 | 0x00445480 | 0x00442D80 | 0x00405D60 | 0x00444850 |
 | UK English | 8,941 | 0x00445390 | 0x00442CA0 | 0x00405D60 | 0x00444770 |
 
-Credit for the named functions goes to Vespera's [Italian](https://github.com/CodaLilitari/mib-recomp/blob/909dd91ec0710d7fd84e41483acac70a36cf2197/symbols/mib-it-1.00.csv) and [English](https://github.com/CodaLilitari/mib-recomp/blob/909dd91ec0710d7fd84e41483acac70a36cf2197/symbols/mib-en-1.00.csv) maps. The roles of the two additional addresses 0x00411BA0 and 0x004031A0 are observations from this comparison. The optional adapter assumes the same little-endian guest layout, calling convention and mapped guest memory. Keep the demo outside these address maps.
+Credit for the named functions goes to Vespera's [Italian](https://github.com/CodaLilitari/mib-recomp/blob/17945e3c667bf4ae18430f633f257d3b98e6c47c/symbols/mib-it-1.00.csv) and [English](https://github.com/CodaLilitari/mib-recomp/blob/17945e3c667bf4ae18430f633f257d3b98e6c47c/symbols/mib-en-1.00.csv) maps. The roles of the two additional addresses 0x00411BA0 and 0x004031A0 are observations from this comparison. The optional adapter assumes the same little-endian guest layout, calling convention and mapped guest memory. Keep the demo outside these address maps.
 
 ## Run an observer
 

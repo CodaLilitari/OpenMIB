@@ -13,8 +13,8 @@ from media_common import ROOT, EDITIONS, external, require, sha
 # hand-written files so an upstream refactor cannot silently take the wrong hook.
 PINS = {
     "ddraw.c": "40532131598f70c95429af67c0c69ad86ad244dc5329d5622f66c91522aaef57",
-    "mib_host.c": "e0d2f78068b5b931f77223151192d84c803181ed7b1d92f1603af5d7b67752da",
-    "mib_avi.c": "c716b4fb0e95323a574a2749740fe6507ff7828b64ba389e5073e9032002d02d",
+    "mib_host.c": "1ddaf563d2a5377832244657b0734bee9da2c059ccf1f61abfb83c76b456d48e",
+    "mib_avi.c": "c5a41bfa7e08f55818c0443031a4bca33499970d702b67c949604fb35e171dd8",
     "screen.c": "c140e61953c2b0ff2b8184ea2c6b3d981b05bc29231b4c27e8ffd13959f94c71",
     "dsound.c": "4960ea9596d9cc25a0798fa3ff7453b337572d6c791e4f7a61ab4f274659333d",
 }
@@ -111,7 +111,6 @@ def movie(text):
     # The original timestamps still drive the player. Expand measured 320x240
     # content once in RGB. The off path retains the reference scaler and rate.
     return adjust(text, [
-        ("    g_avi.opened = 0;", "    g_avi.opened = 0;\n    g_avi.audio_rate = g_avi.audio_channels = 0;"),
         ("static void push_audio_frame(void) {", """
 static struct om_bus om_stream_gain;
 
@@ -145,7 +144,6 @@ static void push_audio_frame(void) {"""),
 #define OM_DECODE_W (om_movie_hd ? 320 : 640)
 #define OM_DECODE_H (om_movie_hd ? 240 : 480)
 static uint32_t om_raw[320 * 240], om_rows[1280 * 240];
-static double om_last_frame_end;
 """),
         ("AVI_OUT_W, AVI_OUT_H, AV_PIX_FMT_BGRA,", "OM_DECODE_W, OM_DECODE_H, AV_PIX_FMT_BGRA,"),
         ("{ g_avi.bgra, NULL, NULL, NULL }",
@@ -153,12 +151,6 @@ static double om_last_frame_end;
         ("{ AVI_OUT_W * 4, 0, 0, 0 }", "{ OM_DECODE_W * 4, 0, 0, 0 }"),
         ("    g_avi.has_frame = 1;", """
     if (om_movie_hd) om_movie4x((uint32_t *)g_avi.bgra, om_raw, om_rows);
-    om_last_frame_end = g_avi.next_pts_sec + g_avi.v_tb;
-    /* A zero-length AVI packet holds the previous frame. This includes
-       trailing holds, which never reach avcodec_receive_frame. */
-    AVStream *track = g_avi.fmt->streams[g_avi.vid_idx];
-    if (track->duration > 0 && track->duration * g_avi.v_tb > om_last_frame_end)
-        om_last_frame_end = track->duration * g_avi.v_tb;
     g_avi.has_frame = 1;"""),
         ("&out_layout, AV_SAMPLE_FMT_S16, g_avi.actx->sample_rate,",
          "&out_layout, om_device_rate == 48000 ? AV_SAMPLE_FMT_FLT : AV_SAMPLE_FMT_S16, "
@@ -175,22 +167,8 @@ static double om_last_frame_end;
             }
             avcodec_send_packet(g_avi.vctx, NULL);"""),
         ("    g_avi.start_ns = hle_mono_ns();", """
-    om_last_frame_end = 0;
     memset(&om_stream_gain, 0, sizeof om_stream_gain);
     g_avi.start_ns = hle_mono_ns();"""),
-        ("    if (!g_avi.pending_vframe) {\n        mib_avi_close();", """
-    if (!g_avi.pending_vframe) {
-        if ((om_movie_hd || om_device_rate == 48000) &&
-            (elapsed < om_last_frame_end ||
-             (elapsed < om_last_frame_end + 0.1 && g_avi.audio_id >= 0 &&
-              hle_audio_stream_queued(g_avi.audio_id) > 0))) {
-            usleep(1000);
-            return 1;
-        }
-        mib_avi_close();"""),
-        ("        if (!g_avi.pending_vframe) {\n            mib_avi_close();",
-         "        if (!g_avi.pending_vframe && !om_movie_hd && om_device_rate != 48000) {\n"
-         "            mib_avi_close();"),
     ])
 
 

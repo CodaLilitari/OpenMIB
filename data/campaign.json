@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "route_sha256": "aaef3c99f726733e2d832f926a08c776ab650615a4ad16a826d0f6f6299add15",
+  "editions": {
+    "retail-en-1.00": {
+      "updates": 52575,
+      "wait": 119,
+      "report_sha256": "feb882e1677c0e5000b5880474f465a801f47deafac1eb1c3746dec87611ae02"
+    },
+    "retail-it-1.00": {
+      "updates": 52614,
+      "wait": 158,
+      "report_sha256": "af2c856cbb986f0416f9d6ffe1632c21ae2924f5fd9d0ed5aceae03962d10215"
+    }
+  },
+  "transfers_sha256": {
+    "retail-en-1.00": "1cd08a40d224e83784cdcb32f71837e9c05b7fec0243093788e4e4cf7ecf9259",
+    "retail-it-1.00": "e4d665bffe43d573115cec268742717f8bb9b021e48ad0ed1c18250d202f0f00"
+  }
+}

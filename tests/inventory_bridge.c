@@ -59,7 +59,7 @@ int main(void) {
             unsigned n = widths[weapon][i];
             setup(pos, n, end);
             accept = 1;
-            om_inventory_field(weapon, i, 7 + end);
+            om_inventory_field(weapon, i, 7 + end, NULL);
 #ifdef OM_SHADOW
             CHECK(invoked == 1);
 #else
@@ -98,7 +98,7 @@ int main(void) {
         }
         uint8_t before[sizeof machine];
         memcpy(before, machine, sizeof machine);
-        om_inventory_field(0, i == 16 ? 6 : 0, i == 17 ? 43 : 44);
+        om_inventory_field(0, i == 16 ? 6 : 0, i == 17 ? 43 : 44, NULL);
         CHECK(invoked == 1 && delegated == i + 1 && !different && errno == EAGAIN);
         CHECK(!memcmp(before, machine, sizeof machine));
     }
@@ -108,9 +108,44 @@ int main(void) {
         setup(0, 4, 54);
         accept = 1;
         disturb = i;
-        om_inventory_field(1, 0, 61);
+        om_inventory_field(1, 0, 61, NULL);
         CHECK(different == i && invoked == 1 && errno == EDOM);
     }
 #endif
+    /* With one name byte left in the first fill the second fill starts
+       with the last twelve name bytes and all twenty numeric bytes.
+       Exercise every possible split within the thirteen-byte string. */
+    unsigned rejected = delegated, errors = different;
+    for (unsigned suffix = 1; suffix <= 12; ++suffix) {
+        for (unsigned i = 1; i <= 5; ++i) {
+            uint8_t name[13] = {0};
+            unsigned pos = suffix + 4 * (i - 1), end = suffix + 20;
+            setup(pos, 4, end);
+            put(machine, DESC, START);
+            put(expected, DESC, START);
+            memcpy(name + 13 - suffix, machine + START, suffix);
+            accept = 1;
+            om_inventory_field(0, i, end, name);
+            CHECK(!memcmp(machine, expected, sizeof machine));
+            CHECK(different == errors && delegated == rejected);
+#ifdef OM_SHADOW
+            CHECK(invoked == 1);
+#else
+            CHECK(!invoked);
+#endif
+        }
+    }
+    CHECK(after_refill == 60 && icons == 66);
+    for (unsigned i = 0; i < 6; ++i) {
+        uint8_t name[13] = {0};
+        setup(12, 4, 32);
+        put(machine, DESC, START);
+        memcpy(name + 1, machine + START, 12);
+        if (i == 0) name[6] ^= 1;
+        if (i == 1) put(machine, DESC + 8, START + 31);
+        om_inventory_field(i == 2, i == 3 ? 0 : 1, i == 4 ? 31 : 32, i == 5 ? NULL : name);
+        CHECK(invoked == 1 && delegated == ++rejected && different == errors);
+    }
+    CHECK(after_refill == 60 && icons == 66);
     return 0;
 }
