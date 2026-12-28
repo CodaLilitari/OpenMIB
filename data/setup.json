@@ -90,16 +90,16 @@
       "sha256": "d8eb57fca09f3cde022e009d55b6abdba3dbd545bd71390d13fcbe2f11909cb7"
     },
     "reference": {
-      "file": "mib-recomp-17945e3c667bf4ae18430f633f257d3b98e6c47c.zip",
-      "url": "https://codeload.github.com/CodaLilitari/mib-recomp/zip/17945e3c667bf4ae18430f633f257d3b98e6c47c",
-      "size": 1468355,
-      "sha256": "6fd92eeaae82be43f6d685b2862b2551e77554c3873737765e2750b29448a11c"
+      "file": "mib-recomp-da401d22994a96a0b50da1287ceddc291597d5af.zip",
+      "url": "https://codeload.github.com/CodaLilitari/mib-recomp/zip/da401d22994a96a0b50da1287ceddc291597d5af",
+      "size": 1472913,
+      "sha256": "d5d80db22c9a210ffc72c2eda1faf8f29a292c4eb0873b1f7209c11844138a01"
     },
     "pcrecomp": {
-      "file": "pcrecomp.zip",
-      "url": "https://codeload.github.com/sp00nznet/pcrecomp/zip/0498c7fa5c2ddfbdca7243185c75f9be851d62bd",
-      "size": 2351185,
-      "sha256": "98d0209e1aa6a6dce52d440d80e75adff66d5e4568f1a236f0305057ec9ff854"
+      "file": "pcrecomp-1e52b912c765e875af082d49f9aef6f91f95cbce.zip",
+      "url": "https://codeload.github.com/CodaLilitari/pcrecomp/zip/1e52b912c765e875af082d49f9aef6f91f95cbce",
+      "size": 2548662,
+      "sha256": "aea1fb3ce9c9bb5b1d0a232c9114f6c5038e9e0d3da0267a308f0f4f1eddca20"
     },
     "python": {
       "file": "cpython-3.13.18+20261215-x86_64-pc-windows-msvc-install_only_stripped.tar.gz",

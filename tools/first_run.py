@@ -15,7 +15,7 @@ import build_windows
 import disc_setup
 import hd_audio
 import hd_textures
-from media_common import external, plain, require
+from media_common import external, plain, reference_matches, require
 from play_media import check_drivers, plan, verify_bank
 from prepare_windows import VERSION, digest, environment
 import texture_catalog
@@ -228,8 +228,8 @@ def launch(base, info, saves, options, log, test=False):
         log.flush()
         text = Path(log.name).read_bytes().decode('utf8', 'replace')
         code = {'it': '0410', 'en': '0409'}[ed]
-        label = 'dispatch=' + ('8948' if ed == 'it' else '8941')
-        require(label in text and 'Script completed after' in text and
+        require(reference_matches(text, ed, allow_previous=info['recipe'] != VERSION) and
+                'Script completed after' in text and
                 f'lang={ed}(0x{code})' in text and '[avi] opened ' in text and
                 '[snap] ready ->' in text and 'FATAL' not in text, 'Player did not finish the boot check.')
         require(re.search(r'\[openmib-copy\] summary mode=native calls=[1-9][0-9]* '

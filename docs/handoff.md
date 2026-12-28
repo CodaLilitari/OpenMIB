@@ -1,8 +1,16 @@
-# OpenMIB handoff · 27 December 2026 (UTC)
+# OpenMIB handoff · 28 December 2026 (UTC)
 
 ## Current checkpoint
 
-The standalone C11 reader and probe build with GCC, Clang and MSVC x64. All 71 synthetic format cases passed. GCC and Clang each passed 22 CTest targets. MSVC x64 passed ten. Each platform ran 92 Python discovery cases with two skips. Linux skipped the Windows dialog tests. Windows skipped two filesystem cases. Linux also exercised the compressed scene loader, both modes of five mock guest adapters, the callback schedule fixture and Clang address and undefined behavior sanitizers. The [Windows launcher](setup.md) previously built and tested both editions. The current recipe pins [mib-recomp 17945e3](https://github.com/CodaLilitari/mib-recomp/commit/17945e3c667bf4ae18430f633f257d3b98e6c47c). The archive and cache checks passed. A fresh launcher install with this pin is still pending. Linux x86-64 remains the platform for synchronized native comparisons.
+The optional setup recipe now pins [mib-recomp da401d2](https://github.com/CodaLilitari/mib-recomp/commit/da401d22994a96a0b50da1287ceddc291597d5af) and [PCRecomp 1e52b91](https://github.com/CodaLilitari/pcrecomp/commit/1e52b912c765e875af082d49f9aef6f91f95cbce). The standalone C11 reader and probe are independent. The [reference guide](reference.md#select-the-reference) gives current and historical dispatch counts and the [setup guide](setup.md) covers rebuilding and rollback.
+
+GCC on Linux passed 22 CTest targets and MSVC x64 on Windows passed ten. Each ran 72 synthetic format tests and the four smoke-report tests. The Linux run skipped two Windows dialog tests. Windows skipped the case-sensitive and link fixtures. The other platform ran each of those tests. Earlier Clang and sanitizer results apply to the previous checkpoint.
+
+The Linux media host linked with both inventory and optional actions for each edition. Both reported their expected edition. Both movie probes linked. The smoke reader accepted all seven checks for both FFmpeg-enabled reference builds, covering eight levels and four agents. Previous synchronized trace comparisons and full campaign results retain their earlier revisions.
+
+The Windows check verified all 13 cached packages, prepared and reopened a fresh tool directory offline, then built a separate player from each previously installed edition. The packaged launcher passed its offline self-check in a fresh profile. Both players opened movies and reached Options with temporary saves at 640 by 480 and at 1280 by 960 with the detail filter, movie enhancement and 48 kHz mixer. The three modules resolved every import. The native copy checks reported no fallback or mismatch. Original data and installation records passed verification again afterward.
+
+These were isolated build and boot checks. They used existing verified game folders, dummy devices and no replacement banks. A fresh physical-disc installation, continuous play and hardware audio and video checks remain separate. No release was made for this pin update.
 
 | Boundary | Demonstrated | Still open |
 | --- | --- | --- |

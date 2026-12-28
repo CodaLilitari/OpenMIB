@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 
+from media_common import reference_matches
 from shot_evidence import copy_report, expect
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,10 +44,7 @@ def changed_pixels(a, b, scale=1):
 
 
 def check_host(text, edition):
-    dispatch, entry = {"it": (8948, "00445480"), "en": (8941, "00445390")}[edition]
-    expect(re.search(rf"^\[mib-host\] Bound IATs: .*dispatch={dispatch}$", text, re.M)
-           and re.search(rf"^\[mib-host\] Booting .* \(0x{entry}\)", text, re.M),
-           "unexpected host build")
+    expect(reference_matches(text, edition, allow_previous=True), "unexpected host build")
     expect(text.count("[mib-host] Script completed after") == 1 and
            not any(x in text for x in ("FATAL", "Watchdog timeout", "stub ", "[openmib] invalid")),
            "incomplete run")

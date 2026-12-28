@@ -16,6 +16,7 @@ import player_evidence
 import prefix_evidence
 import scene_evidence
 import shot_evidence
+from media_common import reference_matches
 
 MANIFEST = Path(__file__).resolve().parents[1] / "data" / "editions.json"
 SCRIPT_TYPES = {".lvl", ".scn", ".sht", ".dat", ".ply", ".wpn", ".itm"}
@@ -141,14 +142,11 @@ def compare_trace(log, edition, expected, route, startup, details=None, require_
                   copy_mode=None, require_ranges=False, scene_rows=None, require_scenes=False,
                   require_prefixes=False, file_rows=None, require_files=False, require_icons=False,
                   require_weapons=False):
-    dispatch, entry = {"retail-en-1.00": (8941, "00445390"),
-                       "retail-it-1.00": (8948, "00445480")}[edition]
+    region = {"retail-en-1.00": "en", "retail-it-1.00": "it"}[edition]
     require(log.count("[mib-host] Script completed after") == 1 and
             not any(s in log for s in ("Watchdog timeout", "FATAL", "stub ")),
             "incomplete or failed host script")
-    require(re.search(rf"^\[mib-host\] Bound IATs: .*dispatch={dispatch}$", log, re.M)
-            and re.search(rf"^\[mib-host\] Booting .* \(0x{entry}\)", log, re.M),
-            "wrong runtime edition")
+    require(reference_matches(log, region, allow_previous=True), "wrong runtime edition")
     require(re.search(r"^\[script\] .*click \(\d+, 82\)", log, re.M),
             "no observed start input")
     copies = shot_evidence.copy_report(log, copy_mode)

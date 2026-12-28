@@ -11,6 +11,26 @@ VERSION = 1
 MAX_FILES = 4096
 MAX_SCENES = 1024
 
+# Setup requires the pinned build. Trace readers and rollback checks can
+# also recognize the earlier 0498c7f player for the same edition.
+REFERENCE_DISPATCH = {"it": 8939, "en": 8932}
+PREVIOUS_DISPATCH = {"it": 8948, "en": 8941}
+REFERENCE_ENTRY = {"it": "00445480", "en": "00445390"}
+
+
+def reference_matches(log, region, *, allow_previous=False):
+    """Match a single binding report and its edition-specific boot address."""
+    counts = {str(REFERENCE_DISPATCH[region])}
+    if allow_previous:
+        counts.add(str(PREVIOUS_DISPATCH[region]))
+    bound = re.findall(r"^\[mib-host\] Bound IATs: (.*)$", log, re.M)
+    boots = re.findall(r"^\[mib-host\] Booting (.*)$", log, re.M)
+    if len(bound) != 1 or len(boots) != 1:
+        return False
+    count = re.search(r"\bdispatch=(\d+)\r?$", bound[0])
+    entry = re.search(r" \(0x([0-9A-F]{8})\)", boots[0])
+    return bool(count and count[1] in counts and entry and entry[1] == REFERENCE_ENTRY[region])
+
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()

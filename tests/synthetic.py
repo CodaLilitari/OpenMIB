@@ -917,6 +917,27 @@ class Reload(unittest.TestCase):
     REPORT = ("[openmib-copy] summary mode=native calls=4 copied=4 bytes=7 "
               "fallback=0 mismatches=0\n")
 
+    def test_reference_revisions(self):
+        from media_common import reference_matches
+
+        for region, old, current, entry in (("en", "8941", "8932", "00445390"),
+                                            ("it", "8948", "8939", "00445480")):
+            prior = self.LOG.replace("8941", old).replace("00445390", entry)
+            fresh = prior.replace(old, current)
+            self.assertTrue(reference_matches(fresh, region))
+            self.assertTrue(reference_matches(fresh.replace("\n", "\r\n"), region))
+            self.assertFalse(reference_matches(prior, region))
+            self.assertTrue(reference_matches(prior, region, allow_previous=True))
+            self.assertFalse(reference_matches(fresh.replace(current, current + "0"), region))
+            self.assertFalse(reference_matches(fresh + prior, region, allow_previous=True))
+            other = "it" if region == "en" else "en"
+            self.assertFalse(reference_matches(fresh, other, allow_previous=True))
+            for valid in (prior, fresh):
+                self.assertIsNone(cross_load.check_log(valid, None, region))
+            for invalid in (fresh.replace(entry, "00000000"), fresh.replace(current, "8935")):
+                with self.assertRaises(ValueError):
+                    cross_load.check_host(invalid, region)
+
     def test_reload_checks(self):
         self.assertIsNone(cross_load.check_log(self.LOG, None, "en"))
         self.assertEqual(cross_load.check_log(self.LOG + self.REPORT, "native", "en")["calls"], 4)
@@ -1411,8 +1432,10 @@ class Reference(unittest.TestCase):
         def compare(text):
             return verify.compare_trace(text, "retail-en-1.00", expected, ["unit"], startup)
         self.assertEqual(compare(log)["level_reader_calls"], 3)
+        self.assertEqual(compare(log.replace("8941", "8932"))["level_reader_calls"], 3)
         for broken in (log.replace("Script completed", "Watchdog timeout"),
                        log.replace("click", "move"), log.replace("8941", "8948"),
+                       log.replace("8941", "8939"), log.replace("8941", "89320"),
                        log.replace("[openmib] scene", "[openmib] shot"),
                        log.replace("id=4001", "id=4002"), log.replace("77160", "77159"),
                        log.replace("77160", "-1"), log.replace("id=82", "id=81"),

@@ -258,24 +258,34 @@ class LauncherTests(unittest.TestCase):
             path.write_bytes(b'ABCD')
             self.assertEqual(kit.download(info, self.root, False), path)
 
-    def test_reference_upgrades_preserve_the_previous_download(self):
-        reference = kit.PACKAGES['reference']
-        commit = reference['url'].rsplit('/', 1)[-1]
-        self.assertRegex(commit, r'^[0-9a-f]{40}$')
-        self.assertEqual(reference['file'], f'mib-recomp-{commit}.zip')
-        old = self.root / 'reference.zip'
-        old.write_bytes(b'previous release')
-        info = dict(reference, size=4, sha256=common.sha(b'ABCD'))
-        with self.assertRaisesRegex(ValueError, 'Missing'):
-            kit.download(info, self.root, False)
-        new = self.root / reference['file']
-        new.write_bytes(b'ABCD')
-        self.assertEqual(kit.download(info, self.root, False), new)
-        self.assertEqual(old.read_bytes(), b'previous release')
+    def test_reference_upgrades_preserve_previous_downloads(self):
+        for key, repo, previous in (('reference', 'mib-recomp', 'reference.zip'),
+                                    ('pcrecomp', 'pcrecomp', 'pcrecomp.zip')):
+            with self.subTest(key=key):
+                package = kit.PACKAGES[key]
+                commit = package['url'].rsplit('/', 1)[-1]
+                self.assertRegex(commit, r'^[0-9a-f]{40}$')
+                self.assertEqual(package['file'], f'{repo}-{commit}.zip')
+                self.assertEqual(package['url'], f'https://codeload.github.com/CodaLilitari/{repo}/zip/{commit}')
+                old = self.root / previous
+                old.write_bytes(b'previous release')
+                info = dict(package, size=4, sha256=common.sha(b'ABCD'))
+                with self.assertRaisesRegex(ValueError, 'Missing'):
+                    kit.download(info, self.root, False)
+                new = self.root / package['file']
+                new.write_bytes(b'ABCD')
+                self.assertEqual(kit.download(info, self.root, False), new)
+                self.assertEqual(old.read_bytes(), b'previous release')
 
     def test_windows_host_sources_are_pinned(self):
-        with self.assertRaises(ValueError):
-            win.windows_paths(b'not the pinned source')
+        from link_media import PINS, pinned_source
+
+        for name in ('hle_path.c', 'ddraw.c'):
+            with self.subTest(name=name):
+                with self.assertRaises(ValueError):
+                    pinned_source(name, b'not the pinned source')
+                with patch.dict(PINS, {name: common.sha(b'original\n')}):
+                    self.assertEqual(pinned_source(name, b'original\r\n'), 'original\n')
         self.assertEqual(sorted(win.INVENTORY), sorted(disc.RECIPES))
         self.assertEqual(set(win.INVENTORY['it']), {'Item', 'Weapon', 'Sprite2D'})
 

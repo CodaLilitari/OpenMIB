@@ -9,7 +9,7 @@ python3 -B tools/test_hooks.py --probe "$PROBE" --it "$IT" --en "$EN" \
   --it-smoke "$IT_JSON" --en-smoke "$EN_JSON"
 ```
 
-Only `--probe`, `--it` and `--en` are required. Build the probe from this checkout and use trusted absolute paths. Supply the Italian root as `--sources` to check the active source graph, including when verifying English data. The demo may be a local October self-extractor or a directory containing the [selected members](demo.md). The [reference procedure](reference.md) produces the instrumented logs. Smoke inputs are full seven-check JSON reports from the [updated recompilation](https://github.com/CodaLilitari/mib-recomp/commit/17945e3c667bf4ae18430f633f257d3b98e6c47c) with movies enabled.
+Only `--probe`, `--it` and `--en` are required. Build the probe from this checkout and use trusted absolute paths. Supply the Italian root as `--sources` to check the active source graph, including when verifying English data. The demo may be a local October self-extractor or a directory containing the [selected members](demo.md). The [reference procedure](reference.md) produces the instrumented logs. Smoke inputs are full seven-check JSON reports from [mib-recomp da401d2](https://github.com/CodaLilitari/mib-recomp/commit/da401d22994a96a0b50da1287ceddc291597d5af) with movies enabled. Use matching toolkit and edition inputs from [the reference guide](reference.md#select-the-reference).
 
 Add `--require-weapons` to require [weapon field observations](weapon-settings.md) on both routes and every replay phase, including same-input controls. Omit this flag to recheck older logs. When present, the observations are verified even without the flag.
 

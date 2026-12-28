@@ -9,13 +9,14 @@ import tempfile
 
 from media_common import ROOT, EDITIONS, external, require, sha
 
-# Context-checked edits are applied to temporary copies only. Pin all five
+# Context-checked edits are applied to temporary copies only. Pin these
 # hand-written files so an upstream refactor cannot silently take the wrong hook.
 PINS = {
-    "ddraw.c": "40532131598f70c95429af67c0c69ad86ad244dc5329d5622f66c91522aaef57",
+    "ddraw.c": "cb072d44aa44b81be38d1443174599f0b822ff831594b7d53ed6797a18f24676",
+    "hle_path.c": "cbcd28b8355badeaa0fff0e9a297a3139448a8b44d3e84a2a7a5e53996454837",
     "mib_host.c": "1ddaf563d2a5377832244657b0734bee9da2c059ccf1f61abfb83c76b456d48e",
     "mib_avi.c": "c5a41bfa7e08f55818c0443031a4bca33499970d702b67c949604fb35e171dd8",
-    "screen.c": "c140e61953c2b0ff2b8184ea2c6b3d981b05bc29231b4c27e8ffd13959f94c71",
+    "screen.c": "5881c964617455b2d0a9fee10b3f302db8cc60dcc2dfacd6ba267880e33ce8ec",
     "dsound.c": "4960ea9596d9cc25a0798fa3ff7453b337572d6c791e4f7a61ab4f274659333d",
 }
 
@@ -30,7 +31,17 @@ def adjust(text, pairs):
     return text
 
 
+def pinned_source(name, data):
+    raw = data.replace(b"\r\n", b"\n")
+    require(sha(raw) == PINS.get(name), f"unrecognized reference file {name}")
+    return patch(name, raw.decode("utf-8"))
+
+
 def patch(name, text):
+    # The pinned toolkit already handles Windows drives and switching
+    # back to an active primary flip chain. Keep these sources intact.
+    if name in ("hle_path.c", "ddraw.c"):
+        return text
     if name == "mib_host.c":
         anchor = "static void print_summary(const char *reason) {\n"
         return adjust(text, [
@@ -71,18 +82,6 @@ def patch(name, text):
     } else if (hd) {
         SDL_UpdateTexture(g_tex"""),
         ])
-    if name == "ddraw.c":
-        # On X11 the guest sometimes creates another primary without a back
-        # buffer, then continues flipping the 8-bit chain. The primary hook,
-        # display and scripts would all wait forever on the idle surface.
-        anchor = "        g_flipping = 1;"
-        return adjust(text, [(anchor, """
-        if (s->primary && s->back && s != g_primary && g_primary && !g_primary->back &&
-            s->w == 640 && s->h == 480 && s->bpp == 8) {
-            g_primary = s;
-            fprintf(stderr, "[om-media] resumed active 640x480 flip chain\\n");
-        }
-""" + anchor)])
     if name == "dsound.c":
         return adjust(text, [
             ("#define OUT_RATE 44100", HEADER + "#define OUT_RATE om_device_rate"),
@@ -214,11 +213,9 @@ def link(args):
             flags = ["-Werror"]
             if src.name in PINS:
                 flags = ["-Wno-unused-function"]
-                raw = src.read_bytes().replace(b"\r\n", b"\n")
-                require(sha(raw) == PINS[src.name], f"unrecognized reference file {src.name}")
-                name = src.name
-                src = tmp / name
-                src.write_text(patch(name, raw.decode()), encoding="utf-8")
+                code = pinned_source(src.name, src.read_bytes())
+                src = tmp / src.name
+                src.write_text(code, encoding="utf-8")
             run([*compile_flags, *flags, "-c", src, "-o", tmp / target])
         exe = tmp / "openmib-media"
         inventory = getattr(args, "inventory", False)

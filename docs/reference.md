@@ -1,15 +1,17 @@
 # Comparing native reads with mib-recomp
 
-The portable library runs without an executable. These optional Linux x86-64 tests use an existing [mib-recomp build at 17945e3](https://github.com/CodaLilitari/mib-recomp/tree/17945e3c667bf4ae18430f633f257d3b98e6c47c) and pcrecomp revision `0498c7fa5c2ddfbdca7243185c75f9be851d62bd`. Keep the reference, toolkit, original files, generated objects and all outputs in separate external locations. Never mix editions.
+The portable library runs without an executable. For a fresh optional Linux x86-64 reference build use [mib-recomp da401d2](https://github.com/CodaLilitari/mib-recomp/commit/da401d22994a96a0b50da1287ceddc291597d5af) and [PCRecomp 1e52b91](https://github.com/CodaLilitari/pcrecomp/commit/1e52b912c765e875af082d49f9aef6f91f95cbce). Keep the reference, toolkit, original files, generated objects and outputs in separate external locations. Never mix editions.
 
 ## Select the reference
 
 Use a clean, FFmpeg-enabled build and a disposable installation for each edition. The original ID-only comparison used [3963467](https://github.com/CodaLilitari/mib-recomp/tree/3963467152f9a5cbca0f23337156df0b8ec4675f). That earlier revision could reuse cached artifacts across editions. Compare the hash of the root executable against the cached input and the [edition manifest](../data/editions.json) before linking. Check the actual dispatch count and entry point too.
 
-| PC 1.00 | Dispatch entries | Startup | Scene_Read | Shot_Read | CRT_srand |
-| --- | ---: | --- | --- | --- | --- |
-| Italian | 8,948 | 0x00445480 | 0x00442D80 | 0x00405D60 | 0x00444850 |
-| UK English | 8,941 | 0x00445390 | 0x00442CA0 | 0x00405D60 | 0x00444770 |
+The [new baseline](https://github.com/CodaLilitari/mib-recomp/blob/da401d22994a96a0b50da1287ceddc291597d5af/docs/bringup.md#integration-checkpoint) has nine fewer dispatch entries per edition. The reference still contains all nine addresses inside larger functions. Log checks accept the two measured counts for the correct edition and require its matching startup address. New builds must use the current counts. Historical comparisons used [mib-recomp 17945e3](https://github.com/CodaLilitari/mib-recomp/tree/17945e3c667bf4ae18430f633f257d3b98e6c47c) and [PCRecomp 0498c7f](https://github.com/sp00nznet/pcrecomp/tree/0498c7fa5c2ddfbdca7243185c75f9be851d62bd).
+
+| PC 1.00 | Current entries | Previous entries | Startup | Scene_Read | Shot_Read | CRT_srand |
+| --- | ---: | ---: | --- | --- | --- | --- |
+| Italian | 8,939 | 8,948 | 0x00445480 | 0x00442D80 | 0x00405D60 | 0x00444850 |
+| UK English | 8,932 | 8,941 | 0x00445390 | 0x00442CA0 | 0x00405D60 | 0x00444770 |
 
 Credit for the named functions goes to Vespera's [Italian](https://github.com/CodaLilitari/mib-recomp/blob/17945e3c667bf4ae18430f633f257d3b98e6c47c/symbols/mib-it-1.00.csv) and [English](https://github.com/CodaLilitari/mib-recomp/blob/17945e3c667bf4ae18430f633f257d3b98e6c47c/symbols/mib-en-1.00.csv) maps. The roles of the two additional addresses 0x00411BA0 and 0x004031A0 are observations from this comparison. The optional adapter assumes the same little-endian guest layout, calling convention and mapped guest memory. Keep the demo outside these address maps.
 

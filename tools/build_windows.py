@@ -7,8 +7,8 @@ import shutil
 import subprocess
 import tempfile
 
-from link_media import PINS, adjust, patch
-from media_common import EDITIONS, ROOT, edition, external, require, sha
+from link_media import PINS, pinned_source
+from media_common import EDITIONS, REFERENCE_DISPATCH, ROOT, edition, external, require
 from prepare_windows import environment, ready
 
 
@@ -40,23 +40,6 @@ def lift(game, sdk, work, env, log, progress):
     return ref
 
 
-def windows_paths(payload):
-    """Allow the overlay to normalize the tail after a Windows host drive prefix."""
-    require(sha(payload) == '74d6e04498fd94b5d68186517ec4e7621cb278c1d7b27ef5d1deb24338295de7',
-            'Unexpected host path source')
-    start = 'static int normalize_absolute(const char *path, char *out, size_t n) {'
-    return adjust(payload.decode('utf8'), [(start, start + """
-    /* realpath() on Windows returns C:/... . Keep the drive in the comparison
-       and apply the original root/parent rules only to the portion after it. */
-    if (path && path[0] && path[1] == ':' && path[2] == '/' && n > 2) {
-        out[0] = path[0];
-        out[1] = ':';
-        out += 2;
-        path += 2;
-        n -= 2;
-    }""")])
-
-
 # Keep the three live record boundaries in sync with link_reference.sh.
 INVENTORY = {
     'it': {'Item': '0043A1D0', 'Weapon': '0042FB60', 'Sprite2D': '0043FB60'},
@@ -79,7 +62,7 @@ def sources(sdk, ref, obj, region, *, actions=False):
     require(summary['build'] == f'retail-{region}-1.00' and
             summary['exe_sha256'] == pins['mib.exe'] and
             summary['modules'] == ['mib', 'rwl21', 'rwdl8d21'] and
-            summary['dispatch_entries'] == {'it': 8948, 'en': 8941}[region] and
+            summary['dispatch_entries'] == REFERENCE_DISPATCH[region] and
             summary['lift_errors'] == 0 and all(pins[k] in header for k in
                                                ('mib.exe', 'rwl21.dll', 'rwdl8d21.dll')),
             'Unexpected local translation. Check the edition and toolkit.')
@@ -100,14 +83,8 @@ def sources(sdk, ref, obj, region, *, actions=False):
     hosts += sorted((hle / 'win').glob('*.c')) + [runtime / 'mib_host.c', runtime / 'mib_avi.c']
     for src in hosts:
         flags = system
-        if src.name == 'hle_path.c':
-            code = windows_paths(src.read_bytes().replace(b'\r\n', b'\n'))
-            src = obj / src.name
-            src.write_text(code, encoding='utf8', newline='\n')
-        elif src.name in PINS:
-            payload = src.read_bytes().replace(b'\r\n', b'\n')
-            require(sha(payload) == PINS[src.name], f'Unexpected host source {src.name}')
-            code = patch(src.name, payload.decode())
+        if src.name in PINS:
+            code = pinned_source(src.name, src.read_bytes())
             if src.name == 'mib_host.c':
                 flags = [*system, '-Dmain=om_reference_main']
             src = obj / src.name
